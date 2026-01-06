@@ -1,0 +1,233 @@
+import React, { useState } from 'react';
+import Card from './Card';
+import { Market, Order } from '../types';
+import { generateOrderBook } from '../constants';
+
+interface OrderBookProps {
+  market: Market;
+  onOrderClick: (order: Order) => void;
+  selectedOrderIds: string[];
+}
+
+interface OrderStripProps {
+  order: Order;
+  isBid: boolean;
+  market: Market;
+  isSelected: boolean;
+  onClick: () => void;
+}
+
+type DisplayMode = 'both' | 'bids' | 'asks';
+
+const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, market, isSelected, onClick }) => {
+  return (
+    <div 
+      onClick={onClick}
+      className={`
+        relative w-full group cursor-pointer transition-all duration-200 
+        ${isSelected ? 'translate-x-1 sm:translate-x-2 z-20 scale-[1.01] sm:scale-[1.03] my-1 drop-shadow-2xl' : 'hover:translate-x-1 hover:z-10 mb-[2px]'}
+      `}
+    >
+      <div 
+        className={`
+          w-full px-1 sm:px-2 py-1 rounded-md border-b-2 sm:border-b-4 border-r-2 sm:border-r-4 border-t border-l
+          flex justify-between items-center relative overflow-hidden transition-colors
+          ${isSelected 
+             ? '!bg-peer-yellow !border-yellow-600 !border-t-yellow-300 !border-l-yellow-300 !text-indigo-900' 
+             : (isBid 
+                ? 'bg-peer-pink border-pink-900 border-t-pink-400 border-l-pink-400 text-white' 
+                : 'bg-peer-lime border-green-800 border-t-green-400 border-l-green-400 text-indigo-900') 
+          }
+        `}
+      >
+        {/* Selection Checkmark Icon */}
+        {isSelected && (
+          <div className="absolute left-0 top-0 bottom-0 w-6 sm:w-8 bg-black/10 flex items-center justify-center border-r border-black/10 z-30">
+            <span className="text-indigo-900 font-black text-sm sm:text-lg">✓</span>
+          </div>
+        )}
+
+        {/* Side Indicator Strip for Selected Items */}
+        {isSelected && (
+           <div className={`absolute right-0 top-0 bottom-0 w-1 sm:w-2 ${isBid ? 'bg-peer-pink' : 'bg-peer-lime'}`}></div>
+        )}
+
+        {/* Lego Studs Visual */}
+        {!isSelected && (
+          <div className="absolute left-1 top-1/2 -translate-y-1/2 flex flex-col gap-[1px] md:gap-[2px] opacity-40">
+             <div className={`w-1 h-1 md:w-1.5 md:h-1.5 rounded-full shadow-inner ${isBid ? 'bg-pink-950/30' : 'bg-green-900/30'}`}></div>
+             <div className={`w-1 h-1 md:w-1.5 md:h-1.5 rounded-full shadow-inner ${isBid ? 'bg-pink-950/30' : 'bg-green-900/30'}`}></div>
+          </div>
+        )}
+
+        {/* Content */}
+        <div className={`relative z-10 w-[38%] text-left flex items-center gap-1 sm:gap-2 ${isSelected ? 'pl-7 sm:pl-10 font-black text-[10px] sm:text-sm' : 'pl-3 sm:pl-4'}`}>
+          <span className={`font-mono tracking-tight ${isSelected ? '' : 'font-black text-[10px] sm:text-xs'}`}>{order.price.toFixed(4)}</span>
+        </div>
+        
+        <div className="relative z-10 w-[27%] text-center">
+          <span className={`${isSelected ? 'font-black text-[10px] sm:text-sm' : 'font-bold text-[10px] sm:text-xs opacity-90'}`}>{order.amount.toFixed(2)}</span>
+        </div>
+
+        <div className={`relative z-10 w-[35%] text-right ${isSelected ? 'pr-2 sm:pr-4 font-black text-[10px] sm:text-sm' : 'pr-1 font-bold opacity-80 text-[10px]'}`}>
+           <span>{order.total.toFixed(2)}</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const OrderBook: React.FC<OrderBookProps> = ({ market, onOrderClick, selectedOrderIds }) => {
+  const [viewCount, setViewCount] = useState<number>(20);
+  const [displayMode, setDisplayMode] = useState<DisplayMode>('both');
+
+  const { asks, bids } = generateOrderBook(market.price);
+  
+  let visibleAsks: Order[] = [];
+  let visibleBids: Order[] = [];
+
+  if (displayMode === 'both') {
+    const limit = Math.ceil(viewCount / 2);
+    visibleAsks = asks.slice(-limit); 
+    visibleBids = bids.slice(0, limit); 
+  } else if (displayMode === 'asks') {
+    visibleAsks = asks.slice(-viewCount);
+    visibleBids = [];
+  } else if (displayMode === 'bids') {
+    visibleAsks = [];
+    visibleBids = bids.slice(0, viewCount);
+  }
+
+  return (
+    <Card 
+      title="Order Blocks" 
+      icon="🧱" 
+      color="bg-peer-cyan" 
+      className="h-full flex flex-col"
+    >
+      <div className="flex flex-col gap-2 mb-2 bg-indigo-900/30 p-1.5 md:p-2 rounded-lg border border-indigo-800/50">
+        
+        {/* Row 1: Controls */}
+        <div className="flex justify-between items-center">
+            
+            {/* Display Mode Switcher */}
+            <div className="flex items-center gap-1 bg-indigo-950/50 p-1 rounded-lg">
+               <button 
+                 onClick={() => setDisplayMode('both')}
+                 title="Both Sides"
+                 className={`p-1 md:p-1.5 rounded transition-all ${displayMode === 'both' ? 'bg-indigo-700 shadow-sm ring-1 ring-indigo-500' : 'opacity-50 hover:opacity-100 hover:bg-indigo-800'}`}
+               >
+                 <div className="flex flex-col gap-[2px]">
+                   <div className="w-3 md:w-4 h-1 bg-peer-lime rounded-sm"></div>
+                   <div className="w-3 md:w-4 h-1 bg-peer-pink rounded-sm"></div>
+                 </div>
+               </button>
+               <button 
+                 onClick={() => setDisplayMode('bids')}
+                 title="Bids Only"
+                 className={`p-1 md:p-1.5 rounded transition-all ${displayMode === 'bids' ? 'bg-indigo-700 shadow-sm ring-1 ring-indigo-500' : 'opacity-50 hover:opacity-100 hover:bg-indigo-800'}`}
+               >
+                  <div className="flex flex-col gap-[2px]">
+                   <div className="w-3 md:w-4 h-1 bg-peer-pink rounded-sm"></div>
+                   <div className="w-3 md:w-4 h-1 bg-peer-pink rounded-sm"></div>
+                 </div>
+               </button>
+               <button 
+                 onClick={() => setDisplayMode('asks')}
+                 title="Asks Only"
+                 className={`p-1 md:p-1.5 rounded transition-all ${displayMode === 'asks' ? 'bg-indigo-700 shadow-sm ring-1 ring-indigo-500' : 'opacity-50 hover:opacity-100 hover:bg-indigo-800'}`}
+               >
+                 <div className="flex flex-col gap-[2px]">
+                   <div className="w-3 md:w-4 h-1 bg-peer-lime rounded-sm"></div>
+                   <div className="w-3 md:w-4 h-1 bg-peer-lime rounded-sm"></div>
+                 </div>
+               </button>
+            </div>
+
+            {/* View Count Switcher */}
+            <div className="flex items-center gap-1">
+              <span className="text-[9px] font-black uppercase text-indigo-400 hidden sm:block">Rows:</span>
+              {[20, 40, 60].map(count => (
+                <button
+                  key={count}
+                  onClick={() => setViewCount(count)}
+                  className={`
+                    w-7 h-6 rounded-md text-[9px] font-black border-b-2 active:border-b-0 active:translate-y-0.5 transition-all
+                    ${viewCount === count 
+                      ? 'bg-peer-yellow text-indigo-900 border-yellow-600 shadow-sm' 
+                      : 'bg-indigo-700 text-indigo-300 border-indigo-900 hover:bg-indigo-600'
+                    }
+                  `}
+                >
+                  {count}
+                </button>
+              ))}
+            </div>
+        </div>
+      </div>
+
+      {/* Header Labels */}
+      <div className="flex justify-between px-2 sm:px-4 py-1.5 text-[9px] font-black uppercase text-indigo-400 tracking-widest border-b-2 border-indigo-900/50 mb-1">
+         <span className="w-[38%] text-left pl-3 md:pl-5">Price</span>
+         <span className="w-[27%] text-center">Amt</span>
+         <span className="w-[35%] text-right pr-1">Total</span>
+      </div>
+
+      {/* List Container */}
+      <div className="flex-1 overflow-hidden flex flex-col relative min-h-0">
+        <div className="flex-1 overflow-y-auto px-1 sm:px-2 py-1 md:py-2 custom-scrollbar flex flex-col bg-indigo-900/20 rounded-lg mx-1 mb-1 inner-shadow">
+          
+          {/* ASKS (Sell Orders) -> GREEN/LIME */}
+          {(displayMode === 'both' || displayMode === 'asks') && (
+            <div className={`flex flex-col-reverse justify-end pb-1 ${displayMode === 'asks' ? 'h-full' : ''}`}>
+              {visibleAsks.map((order) => (
+                <OrderStrip 
+                  key={order.id} 
+                  order={order} 
+                  isBid={false} 
+                  market={market} 
+                  isSelected={selectedOrderIds.includes(order.id)}
+                  onClick={() => onOrderClick(order)}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* SPREAD INDICATOR */}
+          <div className="sticky top-0 z-30 my-1 py-1 sm:py-1.5 flex justify-between items-center px-2 sm:px-4 bg-indigo-950/95 backdrop-blur-md rounded border-2 border-indigo-700 shadow-lg shrink-0">
+             <span className="text-[9px] text-indigo-400 font-bold uppercase tracking-wider">
+               {displayMode === 'both' ? 'Spread' : (displayMode === 'bids' ? 'Best Bid' : 'Best Ask')}
+             </span>
+             <div className="flex items-center gap-2">
+               <span className={`text-sm sm:text-lg font-black ${market.change >= 0 ? 'text-peer-lime' : 'text-peer-pink'}`}>
+                  {market.price.toFixed(4)}
+               </span>
+               <span className="text-white text-[9px] opacity-50 font-bold hidden xs:inline">
+                 Last Price
+               </span>
+             </div>
+          </div>
+
+          {/* BIDS (Buy Orders) -> PINK/RED */}
+          {(displayMode === 'both' || displayMode === 'bids') && (
+            <div className={`flex flex-col pt-1 ${displayMode === 'bids' ? 'h-full' : ''}`}>
+              {visibleBids.map((order) => (
+                <OrderStrip 
+                  key={order.id} 
+                  order={order} 
+                  isBid={true} 
+                  market={market} 
+                  isSelected={selectedOrderIds.includes(order.id)}
+                  onClick={() => onOrderClick(order)}
+                />
+              ))}
+            </div>
+          )}
+          
+        </div>
+      </div>
+    </Card>
+  );
+};
+
+export default OrderBook;
