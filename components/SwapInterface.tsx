@@ -39,6 +39,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   const [showReceiveSelector, setShowReceiveSelector] = useState(false);
   const [orderJson, setOrderJson] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const { address: account } = useAccount();
   const publicClient = usePublicClient();
   const payTokenAddress = payToken.address ? getAddress(payToken.address) : undefined;
@@ -156,16 +157,40 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
           makerWallet: getAddress(account),
           tokenIn: getAddress(payToken.address),
           tokenOut: getAddress(receiveToken.address),
-          amountIn: amountInStr,
-          amountOut: estimatedStr,
+          amountIn: amountIn.toString(),
+          amountOut: amountOut.toString(),
           expiry: expiry.toString(),
           nonce: nonce.toString(),
         },
         signature,
+        chainId: MOSS_CONFIG.CHAIN_ID,
+        logic: MOSS_CONFIG.CONTRACTS.peerDex,
       };
 
-      setOrderJson(JSON.stringify(payload, null, 2));
-      setMessage('Off-chain order generated. Copy this JSON for matching.');
+      const jsonText = JSON.stringify(payload, null, 2);
+      setOrderJson(jsonText);
+      setMessage('Off-chain order generated.');
+
+      if (MOSS_CONFIG.OFFCHAIN_API && MOSS_CONFIG.OFFCHAIN_API.startsWith('http')) {
+        try {
+          setSaving(true);
+          const res = await fetch(MOSS_CONFIG.OFFCHAIN_API, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || `HTTP ${res.status}`);
+          }
+          setMessage('Off-chain order saved to DB and copied below.');
+        } catch (error: any) {
+          setMessage(error?.message || 'Order saved locally; DB sync failed.');
+        } finally {
+          setSaving(false);
+        }
+      }
+
       onAmountChange('');
     } catch (err: any) {
       setMessage(err?.message || 'Failed to generate off-chain order. Please try again.');

@@ -140,6 +140,8 @@ const TradingView: React.FC<TradingViewProps> = ({
         <div className="order-2 lg:order-1 lg:col-span-7 xl:col-span-8 flex flex-col min-h-[500px] md:min-h-[600px] relative">
            <OrderBook 
              market={activeMarket} 
+             payToken={payToken}
+             receiveToken={receiveToken}
              onOrderClick={handleOrderClick} 
              selectedOrderIds={selectedOrders.map(o => o.id)}
            />

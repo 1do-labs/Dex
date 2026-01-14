@@ -32,6 +32,9 @@ const pick = (key: string, fallback?: string) => {
 export const MOSS_CONFIG = {
   RPC_URL: readEnv('SEPOLIA_RPC_URL') || 'https://eth-sepolia.g.alchemy.com/v2/uAlC23O2CH4VMTx_rDYfJumdPPrMvsCi',
   CHAIN_ID: Number(readEnv('CHAIN_ID')) || sepoliaDeployments.chainId,
+  OFFCHAIN_API:
+    readEnv('OFFCHAIN_API') ||
+    'https://os.mossdapp.com/api/peerdex/orders',
   CONTRACTS: {
     factory: pick('FACTORY_CONTRACT', sepoliaDeployments.contracts.MossAccountOSFactory),
     implementation: pick('IMPLEMENTATION_CONTRACT', sepoliaDeployments.contracts.MossAccountOSImplementation),

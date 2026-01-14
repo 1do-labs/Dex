@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Card from './Card';
-import { Market, Order } from '../types';
-import { generateOrderBook } from '../constants';
+import { Market, Order, Token } from '../types';
+import { formatUnits } from 'viem';
+import { MOSS_CONFIG } from '../mossConfig';
 
 interface OrderBookProps {
   market: Market;
+  payToken: Token;
+  receiveToken: Token;
   onOrderClick: (order: Order) => void;
   selectedOrderIds: string[];
 }
@@ -77,11 +80,76 @@ const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, market, isSelecte
   );
 };
 
-const OrderBook: React.FC<OrderBookProps> = ({ market, onOrderClick, selectedOrderIds }) => {
+const OrderBook: React.FC<OrderBookProps> = ({
+  market,
+  payToken,
+  receiveToken,
+  onOrderClick,
+  selectedOrderIds,
+}) => {
   const [viewCount, setViewCount] = useState<number>(20);
   const [displayMode, setDisplayMode] = useState<DisplayMode>('both');
+  const [asks, setAsks] = useState<Order[]>([]);
+  const [bids, setBids] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const { asks, bids } = generateOrderBook(market.price);
+  useEffect(() => {
+    const fetchOrders = async () => {
+      if (!payToken.address || !receiveToken.address) return;
+      setLoading(true);
+      setError(null);
+      try {
+        const url = new URL(MOSS_CONFIG.OFFCHAIN_API);
+        url.searchParams.set('status', 'open');
+        url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
+        url.searchParams.set('tokenIn', payToken.address);
+        url.searchParams.set('tokenOut', receiveToken.address);
+        const res = await fetch(url.toString(), { cache: 'no-store' });
+        const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json?.error || `HTTP ${res.status}`);
+        }
+        const data = Array.isArray(json?.data) ? json.data : [];
+        const parsed: Order[] = [];
+        data.forEach((item: any) => {
+          const amountIn = BigInt(item.amountIn ?? 0);
+          const amountOut = BigInt(item.amountOut ?? 0);
+          const tokenIn = String(item.tokenIn || '').toLowerCase();
+          const tokenOut = String(item.tokenOut || '').toLowerCase();
+          const payMatch = tokenIn === payToken.address?.toLowerCase();
+          const receiveMatch = tokenOut === receiveToken.address?.toLowerCase();
+          const reversePay = tokenIn === receiveToken.address?.toLowerCase() && tokenOut === payToken.address?.toLowerCase();
+          if (!(payMatch && receiveMatch) && !reversePay) return;
+          const decimalsIn = payMatch ? payToken.decimals ?? 18 : receiveToken.decimals ?? 18;
+          const decimalsOut = payMatch ? receiveToken.decimals ?? 18 : payToken.decimals ?? 18;
+          const amountBase = payMatch ? amountIn : amountOut;
+          const amountQuote = payMatch ? amountOut : amountIn;
+          if (amountBase === 0n || amountQuote === 0n) return;
+          const price = Number(formatUnits(amountQuote, decimalsOut)) / Number(formatUnits(amountBase, decimalsIn));
+          const amountNum = Number(formatUnits(amountBase, decimalsIn));
+          const totalNum = amountNum * price;
+          parsed.push({
+            id: item.orderHash || item.id,
+            maker: item.maker,
+            price,
+            amount: amountNum,
+            total: totalNum,
+            type: payMatch ? 'ask' : 'bid',
+          });
+        });
+        setAsks(parsed.filter((o) => o.type === 'ask').sort((a, b) => a.price - b.price));
+        setBids(parsed.filter((o) => o.type === 'bid').sort((a, b) => b.price - a.price));
+      } catch (err: any) {
+        setError(err?.message || 'Failed to load orders');
+        setAsks([]);
+        setBids([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchOrders();
+  }, [payToken.address, payToken.decimals, receiveToken.address, receiveToken.decimals]);
   
   let visibleAsks: Order[] = [];
   let visibleBids: Order[] = [];
@@ -176,6 +244,13 @@ const OrderBook: React.FC<OrderBookProps> = ({ market, onOrderClick, selectedOrd
       {/* List Container */}
       <div className="flex-1 overflow-hidden flex flex-col relative min-h-0">
         <div className="flex-1 overflow-y-auto px-1 sm:px-2 py-1 md:py-2 custom-scrollbar flex flex-col bg-indigo-900/20 rounded-lg mx-1 mb-1 inner-shadow">
+          {loading ? (
+            <div className="text-center text-indigo-300 text-xs py-6">Loading off-chain orders...</div>
+          ) : error ? (
+            <div className="text-center text-red-300 text-xs py-6">{error}</div>
+          ) : asks.length === 0 && bids.length === 0 ? (
+            <div className="text-center text-indigo-300 text-xs py-6">No off-chain orders yet.</div>
+          ) : null}
           
           {/* ASKS (Sell Orders) -> GREEN/LIME */}
           {(displayMode === 'both' || displayMode === 'asks') && (
