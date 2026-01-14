@@ -119,28 +119,61 @@ const OrderBook: React.FC<OrderBookProps> = ({
           const amountOut = BigInt(item.amountOut ?? 0);
           const tokenIn = String(item.tokenIn || '').toLowerCase();
           const tokenOut = String(item.tokenOut || '').toLowerCase();
-          const payMatch = tokenIn === payToken.address?.toLowerCase();
-          const receiveMatch = tokenOut === receiveToken.address?.toLowerCase();
-          if (!(payMatch && receiveMatch)) return;
-          const decimalsIn = payToken.decimals ?? 18;
-          const decimalsOut = receiveToken.decimals ?? 18;
-          const amountBase = amountIn;
-          const amountQuote = amountOut;
-          if (amountBase === 0n || amountQuote === 0n) return;
-          const price = Number(formatUnits(amountQuote, decimalsOut)) / Number(formatUnits(amountBase, decimalsIn));
-          const amountNum = Number(formatUnits(amountBase, decimalsIn));
-          const totalNum = amountNum * price;
-          parsed.push({
-            id: item.orderHash || item.id,
-            maker: item.maker,
-            price,
-            amount: amountNum,
-            total: totalNum,
-            type: 'ask',
-          });
+          const payAddr = payToken.address?.toLowerCase();
+          const recvAddr = receiveToken.address?.toLowerCase();
+          const payDecimals = payToken.decimals ?? 18;
+          const recvDecimals = receiveToken.decimals ?? 18;
+
+          // Ask: tokenIn = pay (sell pay), tokenOut = receive (get receive)
+          if (tokenIn === payAddr && tokenOut === recvAddr) {
+            const amountBase = amountIn; // payToken amount
+            const amountQuote = amountOut; // receiveToken amount
+            if (amountBase === 0n || amountQuote === 0n) return;
+            const price =
+              Number(formatUnits(amountQuote, recvDecimals)) /
+              Number(formatUnits(amountBase, payDecimals));
+            const amountNum = Number(formatUnits(amountBase, payDecimals));
+            const totalNum = amountNum * price;
+            parsed.push({
+              id: item.orderHash || item.id,
+              maker: item.maker,
+              price,
+              amount: amountNum,
+              total: totalNum,
+              type: 'ask',
+            });
+          }
+
+          // Bid: tokenIn = receive (pay quote), tokenOut = pay (receive base)
+          if (tokenIn === recvAddr && tokenOut === payAddr) {
+            const amountBase = amountOut; // payToken amount user wants
+            const amountQuote = amountIn; // receiveToken they pay
+            if (amountBase === 0n || amountQuote === 0n) return;
+            const price =
+              Number(formatUnits(amountQuote, recvDecimals)) /
+              Number(formatUnits(amountBase, payDecimals));
+            const amountNum = Number(formatUnits(amountBase, payDecimals));
+            const totalNum = amountNum * price;
+            parsed.push({
+              id: item.orderHash || item.id,
+              maker: item.maker,
+              price,
+              amount: amountNum,
+              total: totalNum,
+              type: 'bid',
+            });
+          }
         });
-        setAsks(parsed.sort((a, b) => a.price - b.price));
-        setBids([]);
+        setAsks(
+          parsed
+            .filter((o) => o.type === 'ask')
+            .sort((a, b) => a.price - b.price),
+        );
+        setBids(
+          parsed
+            .filter((o) => o.type === 'bid')
+            .sort((a, b) => b.price - a.price),
+        );
       } catch (err: any) {
         setError(err?.message || 'Failed to load orders');
         setAsks([]);
