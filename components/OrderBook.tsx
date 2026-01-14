@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Card from './Card';
 import { Market, Order, Token } from '../types';
 import { formatUnits } from 'viem';
@@ -20,8 +20,6 @@ interface OrderStripProps {
   isSelected: boolean;
   onClick: () => void;
 }
-
-type DisplayMode = 'both' | 'bids' | 'asks';
 
 const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, market, isSelected, onClick }) => {
   return (
@@ -94,8 +92,6 @@ const OrderBook: React.FC<OrderBookProps> = ({
   onOrderFill,
   selectedOrderIds,
 }) => {
-  const [viewCount, setViewCount] = useState<number>(20);
-  const [displayMode, setDisplayMode] = useState<DisplayMode>('both');
   const [asks, setAsks] = useState<Order[]>([]);
   const [bids, setBids] = useState<Order[]>([]);
   const [loading, setLoading] = useState(false);
@@ -181,21 +177,13 @@ const OrderBook: React.FC<OrderBookProps> = ({
     };
     fetchOrders();
   }, [payToken.address, payToken.decimals, receiveToken.address, receiveToken.decimals]);
-  
-  let visibleAsks: Order[] = [];
-  let visibleBids: Order[] = [];
+  const visibleAsks = asks.slice(0, 40);
+  const visibleBids = bids.slice(0, 40);
 
-  if (displayMode === 'both') {
-    const limit = Math.ceil(viewCount / 2);
-    visibleAsks = asks.slice(-limit); 
-    visibleBids = bids.slice(0, limit); 
-  } else if (displayMode === 'asks') {
-    visibleAsks = asks.slice(-viewCount);
-    visibleBids = [];
-  } else if (displayMode === 'bids') {
-    visibleAsks = [];
-    visibleBids = bids.slice(0, viewCount);
-  }
+  const bestAsk = asks[0]?.price ?? null;
+  const bestBid = bids[0]?.price ?? null;
+  const mid =
+    bestAsk && bestBid ? (bestAsk + bestBid) / 2 : bestAsk || bestBid || null;
 
   return (
     <Card 
@@ -204,75 +192,86 @@ const OrderBook: React.FC<OrderBookProps> = ({
       color="bg-peer-cyan" 
       className="h-full flex flex-col"
     >
-      <div className="flex flex-col gap-2 mb-2 bg-indigo-900/30 p-1.5 md:p-2 rounded-lg border border-indigo-800/50">
-        
-        {/* Row 1: Controls */}
-        <div className="flex justify-between items-center">
-            
-            {/* Display Mode Switcher */}
-            <div className="flex items-center gap-1 bg-indigo-950/50 p-1 rounded-lg">
-               <button 
-                 onClick={() => setDisplayMode('both')}
-                 title="Both Sides"
-                 className={`p-1 md:p-1.5 rounded transition-all ${displayMode === 'both' ? 'bg-indigo-700 shadow-sm ring-1 ring-indigo-500' : 'opacity-50 hover:opacity-100 hover:bg-indigo-800'}`}
-               >
-                 <div className="flex flex-col gap-[2px]">
-                   <div className="w-3 md:w-4 h-1 bg-peer-lime rounded-sm"></div>
-                   <div className="w-3 md:w-4 h-1 bg-peer-pink rounded-sm"></div>
-                 </div>
-               </button>
-               <button 
-                 onClick={() => setDisplayMode('bids')}
-                 title="Bids Only"
-                 className={`p-1 md:p-1.5 rounded transition-all ${displayMode === 'bids' ? 'bg-indigo-700 shadow-sm ring-1 ring-indigo-500' : 'opacity-50 hover:opacity-100 hover:bg-indigo-800'}`}
-               >
-                  <div className="flex flex-col gap-[2px]">
-                   <div className="w-3 md:w-4 h-1 bg-peer-pink rounded-sm"></div>
-                   <div className="w-3 md:w-4 h-1 bg-peer-pink rounded-sm"></div>
-                 </div>
-               </button>
-               <button 
-                 onClick={() => setDisplayMode('asks')}
-                 title="Asks Only"
-                 className={`p-1 md:p-1.5 rounded transition-all ${displayMode === 'asks' ? 'bg-indigo-700 shadow-sm ring-1 ring-indigo-500' : 'opacity-50 hover:opacity-100 hover:bg-indigo-800'}`}
-               >
-                 <div className="flex flex-col gap-[2px]">
-                   <div className="w-3 md:w-4 h-1 bg-peer-lime rounded-sm"></div>
-                   <div className="w-3 md:w-4 h-1 bg-peer-lime rounded-sm"></div>
-                 </div>
-               </button>
-            </div>
-
-            {/* View Count Switcher */}
-            <div className="flex items-center gap-1">
-              <span className="text-[9px] font-black uppercase text-indigo-400 hidden sm:block">Rows:</span>
-              {[20, 40, 60].map(count => (
-                <button
-                  key={count}
-                  onClick={() => setViewCount(count)}
-                  className={`
-                    w-7 h-6 rounded-md text-[9px] font-black border-b-2 active:border-b-0 active:translate-y-0.5 transition-all
-                    ${viewCount === count 
-                      ? 'bg-peer-yellow text-indigo-900 border-yellow-600 shadow-sm' 
-                      : 'bg-indigo-700 text-indigo-300 border-indigo-900 hover:bg-indigo-600'
-                    }
-                  `}
-                >
-                  {count}
-                </button>
-              ))}
-            </div>
+      <div className="flex justify-between items-center px-2 sm:px-4 py-2 text-[10px] font-black uppercase text-indigo-300 tracking-widest border-b-2 border-indigo-900/50 mb-2">
+        <div className="flex items-center gap-3">
+          <span>Market</span>
+          <span className="text-white">{payToken.symbol}/{receiveToken.symbol}</span>
+          <span className="text-[9px] text-indigo-400">(price in {receiveToken.symbol})</span>
+        </div>
+        <div className="flex items-center gap-3 text-[9px] font-bold">
+          <span className="text-peer-lime">Best Bid: {bestBid ? bestBid.toFixed(4) : '--'}</span>
+          <span className="text-peer-pink">Best Ask: {bestAsk ? bestAsk.toFixed(4) : '--'}</span>
+          <span className="text-indigo-300">Mid: {mid ? mid.toFixed(4) : '--'}</span>
         </div>
       </div>
 
-      {/* Header Labels */}
-      <div className="flex justify-between px-2 sm:px-4 py-1.5 text-[9px] font-black uppercase text-indigo-400 tracking-widest border-b-2 border-indigo-900/50 mb-1">
-         <span className="w-[38%] text-left pl-3 md:pl-5 flex items-center gap-1">
-           Price
-           <span className="text-[8px] font-bold text-indigo-500">(quote/base)</span>
-         </span>
-         <span className="w-[27%] text-center">Amt (base)</span>
-         <span className="w-[35%] text-right pr-1">Total (quote)</span>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <div className="flex flex-col">
+          <div className="flex justify-between px-2 sm:px-4 py-1.5 text-[9px] font-black uppercase text-indigo-400 tracking-widest border-b-2 border-indigo-900/50 mb-1">
+            <span className="w-[38%] text-left pl-3 md:pl-5 flex items-center gap-1">
+              Sell (Ask)
+              <span className="text-[8px] font-bold text-indigo-500">(quote/base)</span>
+            </span>
+            <span className="w-[27%] text-center">Amt (base)</span>
+            <span className="w-[35%] text-right pr-1">Total (quote)</span>
+          </div>
+
+          <div className="flex-1 overflow-hidden flex flex-col relative min-h-[200px]">
+            <div className="flex-1 overflow-y-auto px-1 sm:px-2 py-1 md:py-2 custom-scrollbar flex flex-col bg-indigo-900/20 rounded-lg mx-1 mb-1 inner-shadow">
+              {loading ? (
+                <div className="text-center text-indigo-300 text-xs py-6">Loading off-chain orders...</div>
+              ) : error ? (
+                <div className="text-center text-red-300 text-xs py-6">{error}</div>
+              ) : visibleAsks.length === 0 ? (
+                <div className="text-center text-indigo-300 text-xs py-6">No asks</div>
+              ) : (
+                visibleAsks.map((order) => (
+                  <OrderStrip
+                    key={order.id}
+                    order={order}
+                    isBid={false}
+                    market={market}
+                    isSelected={selectedOrderIds.includes(order.id)}
+                    onClick={() => onOrderClick(order)}
+                  />
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col">
+          <div className="flex justify-between px-2 sm:px-4 py-1.5 text-[9px] font-black uppercase text-indigo-400 tracking-widest border-b-2 border-indigo-900/50 mb-1">
+            <span className="w-[38%] text-left pl-3 md:pl-5 flex items-center gap-1">
+              Buy (Bid)
+              <span className="text-[8px] font-bold text-indigo-500">(quote/base)</span>
+            </span>
+            <span className="w-[27%] text-center">Amt (base)</span>
+            <span className="w-[35%] text-right pr-1">Total (quote)</span>
+          </div>
+          <div className="flex-1 overflow-hidden flex flex-col relative min-h-[200px]">
+            <div className="flex-1 overflow-y-auto px-1 sm:px-2 py-1 md:py-2 custom-scrollbar flex flex-col bg-indigo-900/20 rounded-lg mx-1 mb-1 inner-shadow">
+              {loading ? (
+                <div className="text-center text-indigo-300 text-xs py-6">Loading off-chain orders...</div>
+              ) : error ? (
+                <div className="text-center text-red-300 text-xs py-6">{error}</div>
+              ) : visibleBids.length === 0 ? (
+                <div className="text-center text-indigo-300 text-xs py-6">No bids</div>
+              ) : (
+                visibleBids.map((order) => (
+                  <OrderStrip
+                    key={order.id}
+                    order={order}
+                    isBid={true}
+                    market={market}
+                    isSelected={selectedOrderIds.includes(order.id)}
+                    onClick={() => onOrderClick(order)}
+                  />
+                ))
+              )}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* List Container */}
