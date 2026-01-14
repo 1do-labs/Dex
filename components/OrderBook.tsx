@@ -177,6 +177,11 @@ const OrderBook: React.FC<OrderBookProps> = ({
     };
     fetchOrders();
   }, [payToken.address, payToken.decimals, receiveToken.address, receiveToken.decimals]);
+
+  const bestAsk = asks[0]?.price ?? null;
+  const bestBid = bids[0]?.price ?? null;
+  const mid =
+    bestAsk && bestBid ? (bestAsk + bestBid) / 2 : bestAsk || bestBid || null;
   return (
     <Card 
       title="Order Blocks" 
