@@ -177,14 +177,6 @@ const OrderBook: React.FC<OrderBookProps> = ({
     };
     fetchOrders();
   }, [payToken.address, payToken.decimals, receiveToken.address, receiveToken.decimals]);
-  const visibleAsks = asks.slice(0, 40);
-  const visibleBids = bids.slice(0, 40);
-
-  const bestAsk = asks[0]?.price ?? null;
-  const bestBid = bids[0]?.price ?? null;
-  const mid =
-    bestAsk && bestBid ? (bestAsk + bestBid) / 2 : bestAsk || bestBid || null;
-
   return (
     <Card 
       title="Order Blocks" 
@@ -286,20 +278,18 @@ const OrderBook: React.FC<OrderBookProps> = ({
           ) : null}
           
           {/* ASKS (Sell Orders) -> GREEN/LIME */}
-          {(displayMode === 'both' || displayMode === 'asks') && (
-            <div className={`flex flex-col-reverse justify-end pb-1 ${displayMode === 'asks' ? 'h-full' : ''}`}>
-              {visibleAsks.map((order) => (
-                <OrderStrip 
-                  key={order.id} 
-                  order={order} 
-                  isBid={false} 
-                  market={market} 
-                  isSelected={selectedOrderIds.includes(order.id)}
-                  onClick={() => onOrderClick(order)}
-                />
-              ))}
-            </div>
-          )}
+          <div className="flex flex-col-reverse justify-end pb-1">
+            {asks.slice(0, 40).map((order) => (
+              <OrderStrip 
+                key={order.id} 
+                order={order} 
+                isBid={false} 
+                market={market} 
+                isSelected={selectedOrderIds.includes(order.id)}
+                onClick={() => onOrderClick(order)}
+              />
+            ))}
+          </div>
 
           {/* SPREAD INDICATOR */}
           <div className="sticky top-0 z-30 my-1 py-1 sm:py-1.5 flex justify-between items-center px-2 sm:px-4 bg-indigo-950/95 backdrop-blur-md rounded border-2 border-indigo-700 shadow-lg shrink-0">
@@ -317,20 +307,18 @@ const OrderBook: React.FC<OrderBookProps> = ({
           </div>
 
           {/* BIDS (Buy Orders) -> PINK/RED */}
-          {(displayMode === 'both' || displayMode === 'bids') && (
-            <div className={`flex flex-col pt-1 ${displayMode === 'bids' ? 'h-full' : ''}`}>
-              {visibleBids.map((order) => (
-                <OrderStrip 
-                  key={order.id} 
-                  order={order} 
-                  isBid={true} 
-                  market={market} 
-                  isSelected={selectedOrderIds.includes(order.id)}
-                  onClick={() => onOrderClick(order)}
-                />
-              ))}
-            </div>
-          )}
+          <div className="flex flex-col pt-1">
+            {bids.slice(0, 40).map((order) => (
+              <OrderStrip 
+                key={order.id} 
+                order={order} 
+                isBid={true} 
+                market={market} 
+                isSelected={selectedOrderIds.includes(order.id)}
+                onClick={() => onOrderClick(order)}
+              />
+            ))}
+          </div>
           
         </div>
       </div>
