@@ -124,19 +124,16 @@ const OrderBook: React.FC<OrderBookProps> = ({
 
           // Ask: tokenIn = pay (sell pay), tokenOut = receive (get receive)
           if (tokenIn === payAddr && tokenOut === recvAddr) {
-            const amountBase = amountIn; // payToken amount
-            const amountQuote = amountOut; // receiveToken amount
-            if (amountBase === 0n || amountQuote === 0n) return;
-            const price =
-              Number(formatUnits(amountQuote, recvDecimals)) /
-              Number(formatUnits(amountBase, payDecimals));
-            const amountNum = Number(formatUnits(amountBase, payDecimals));
-            const totalNum = amountNum * price;
+            const baseAmt = Number(formatUnits(amountIn, payDecimals)); // pay token amount
+            const quoteAmt = Number(formatUnits(amountOut, recvDecimals)); // receive token amount
+            if (baseAmt === 0 || quoteAmt === 0) return;
+            const price = quoteAmt / baseAmt; // quote per base
+            const totalNum = quoteAmt;
             parsed.push({
               id: item.orderHash || item.id,
               maker: item.maker,
               price,
-              amount: amountNum,
+              amount: baseAmt,
               total: totalNum,
               type: 'ask',
             });
@@ -144,19 +141,16 @@ const OrderBook: React.FC<OrderBookProps> = ({
 
           // Bid: tokenIn = receive (pay quote), tokenOut = pay (receive base)
           if (tokenIn === recvAddr && tokenOut === payAddr) {
-            const amountBase = amountOut; // payToken amount user wants
-            const amountQuote = amountIn; // receiveToken they pay
-            if (amountBase === 0n || amountQuote === 0n) return;
-            const price =
-              Number(formatUnits(amountQuote, recvDecimals)) /
-              Number(formatUnits(amountBase, payDecimals));
-            const amountNum = Number(formatUnits(amountBase, payDecimals));
-            const totalNum = amountNum * price;
+            const baseAmt = Number(formatUnits(amountOut, payDecimals)); // pay token amount user wants
+            const quoteAmt = Number(formatUnits(amountIn, recvDecimals)); // receive token they pay
+            if (baseAmt === 0 || quoteAmt === 0) return;
+            const price = quoteAmt / baseAmt; // quote per base
+            const totalNum = quoteAmt;
             parsed.push({
               id: item.orderHash || item.id,
               maker: item.maker,
               price,
-              amount: amountNum,
+              amount: baseAmt,
               total: totalNum,
               type: 'bid',
             });
