@@ -219,10 +219,10 @@ const OrderBook: React.FC<OrderBookProps> = ({
                 <div className="text-center text-indigo-300 text-xs py-6">Loading off-chain orders...</div>
               ) : error ? (
                 <div className="text-center text-red-300 text-xs py-6">{error}</div>
-              ) : visibleAsks.length === 0 ? (
+              ) : asks.length === 0 ? (
                 <div className="text-center text-indigo-300 text-xs py-6">No asks</div>
               ) : (
-                visibleAsks.map((order) => (
+                asks.slice(0, 40).map((order) => (
                   <OrderStrip
                     key={order.id}
                     order={order}
@@ -252,10 +252,10 @@ const OrderBook: React.FC<OrderBookProps> = ({
                 <div className="text-center text-indigo-300 text-xs py-6">Loading off-chain orders...</div>
               ) : error ? (
                 <div className="text-center text-red-300 text-xs py-6">{error}</div>
-              ) : visibleBids.length === 0 ? (
+              ) : bids.length === 0 ? (
                 <div className="text-center text-indigo-300 text-xs py-6">No bids</div>
               ) : (
-                visibleBids.map((order) => (
+                bids.slice(0, 40).map((order) => (
                   <OrderStrip
                     key={order.id}
                     order={order}
