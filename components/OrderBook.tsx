@@ -67,6 +67,11 @@ const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, market, isSelecte
         {/* Content */}
         <div className={`relative z-10 w-[38%] text-left flex items-center gap-1 sm:gap-2 ${isSelected ? 'pl-7 sm:pl-10 font-black text-[10px] sm:text-sm' : 'pl-3 sm:pl-4'}`}>
           <span className={`font-mono tracking-tight ${isSelected ? '' : 'font-black text-[10px] sm:text-xs'}`}>{order.price.toFixed(4)}</span>
+          {isSelected && (
+            <span className="text-[9px] text-indigo-700 font-black px-2 py-[2px] rounded bg-white/70 border border-indigo-200">
+              quote/base
+            </span>
+          )}
         </div>
         
         <div className="relative z-10 w-[27%] text-center">
@@ -262,9 +267,12 @@ const OrderBook: React.FC<OrderBookProps> = ({
 
       {/* Header Labels */}
       <div className="flex justify-between px-2 sm:px-4 py-1.5 text-[9px] font-black uppercase text-indigo-400 tracking-widest border-b-2 border-indigo-900/50 mb-1">
-         <span className="w-[38%] text-left pl-3 md:pl-5">Price</span>
-         <span className="w-[27%] text-center">Amt</span>
-         <span className="w-[35%] text-right pr-1">Total</span>
+         <span className="w-[38%] text-left pl-3 md:pl-5 flex items-center gap-1">
+           Price
+           <span className="text-[8px] font-bold text-indigo-500">(quote/base)</span>
+         </span>
+         <span className="w-[27%] text-center">Amt (base)</span>
+         <span className="w-[35%] text-right pr-1">Total (quote)</span>
       </div>
 
       {/* List Container */}
