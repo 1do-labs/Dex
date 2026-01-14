@@ -37,8 +37,8 @@ const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, market, isSelecte
           ${isSelected 
              ? '!bg-peer-yellow !border-yellow-600 !border-t-yellow-300 !border-l-yellow-300 !text-indigo-900' 
              : (isBid 
-                ? 'bg-peer-pink border-pink-900 border-t-pink-400 border-l-pink-400 text-white' 
-                : 'bg-peer-lime border-green-800 border-t-green-400 border-l-green-400 text-indigo-900') 
+                ? 'bg-peer-lime border-green-800 border-t-green-400 border-l-green-400 text-indigo-900' 
+                : 'bg-peer-pink border-pink-900 border-t-pink-400 border-l-pink-400 text-white') 
           }
         `}
       >
@@ -57,8 +57,8 @@ const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, market, isSelecte
         {/* Lego Studs Visual */}
         {!isSelected && (
           <div className="absolute left-1 top-1/2 -translate-y-1/2 flex flex-col gap-[1px] md:gap-[2px] opacity-40">
-             <div className={`w-1 h-1 md:w-1.5 md:h-1.5 rounded-full shadow-inner ${isBid ? 'bg-pink-950/30' : 'bg-green-900/30'}`}></div>
-             <div className={`w-1 h-1 md:w-1.5 md:h-1.5 rounded-full shadow-inner ${isBid ? 'bg-pink-950/30' : 'bg-green-900/30'}`}></div>
+             <div className={`w-1 h-1 md:w-1.5 md:h-1.5 rounded-full shadow-inner ${isBid ? 'bg-green-900/30' : 'bg-pink-950/30'}`}></div>
+             <div className={`w-1 h-1 md:w-1.5 md:h-1.5 rounded-full shadow-inner ${isBid ? 'bg-green-900/30' : 'bg-pink-950/30'}`}></div>
           </div>
         )}
 
@@ -189,23 +189,23 @@ const OrderBook: React.FC<OrderBookProps> = ({
       color="bg-peer-cyan" 
       className="h-full flex flex-col"
     >
-      <div className="flex justify-between items-center px-2 sm:px-4 py-2 text-[10px] font-black uppercase text-indigo-300 tracking-widest border-b-2 border-indigo-900/50 mb-2">
-        <div className="flex items-center gap-3">
-          <span>Market</span>
-          <span className="text-white">{payToken.symbol}/{receiveToken.symbol}</span>
-          <span className="text-[9px] text-indigo-400">(price in {receiveToken.symbol})</span>
+      <div className="flex flex-col gap-3">
+        <div className="flex justify-between items-center px-2 sm:px-4 py-2 text-[10px] font-black uppercase text-indigo-300 tracking-widest border-b-2 border-indigo-900/50">
+          <div className="flex items-center gap-3">
+            <span>Market</span>
+            <span className="text-white">{payToken.symbol}/{receiveToken.symbol}</span>
+            <span className="text-[9px] text-indigo-400">(price in {receiveToken.symbol})</span>
+          </div>
+          <div className="flex items-center gap-3 text-[9px] font-bold">
+            <span className="text-peer-lime">Best Bid: {bestBid ? bestBid.toFixed(4) : '--'}</span>
+            <span className="text-peer-pink">Best Ask: {bestAsk ? bestAsk.toFixed(4) : '--'}</span>
+            <span className="text-indigo-300">Mid: {mid ? mid.toFixed(4) : '--'}</span>
+          </div>
         </div>
-        <div className="flex items-center gap-3 text-[9px] font-bold">
-          <span className="text-peer-lime">Best Bid: {bestBid ? bestBid.toFixed(4) : '--'}</span>
-          <span className="text-peer-pink">Best Ask: {bestAsk ? bestAsk.toFixed(4) : '--'}</span>
-          <span className="text-indigo-300">Mid: {mid ? mid.toFixed(4) : '--'}</span>
-        </div>
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <div className="flex flex-col">
           <div className="flex justify-between px-2 sm:px-4 py-1.5 text-[9px] font-black uppercase text-indigo-400 tracking-widest border-b-2 border-indigo-900/50 mb-1">
-            <span className="w-[38%] text-left pl-3 md:pl-5 flex items-center gap-1">
+            <span className="w-[38%] text-left pl-3 md:pl-5 flex items-center gap-1 text-peer-pink">
               Sell (Ask)
               <span className="text-[8px] font-bold text-indigo-500">(quote/base)</span>
             </span>
@@ -239,7 +239,7 @@ const OrderBook: React.FC<OrderBookProps> = ({
 
         <div className="flex flex-col">
           <div className="flex justify-between px-2 sm:px-4 py-1.5 text-[9px] font-black uppercase text-indigo-400 tracking-widest border-b-2 border-indigo-900/50 mb-1">
-            <span className="w-[38%] text-left pl-3 md:pl-5 flex items-center gap-1">
+            <span className="w-[38%] text-left pl-3 md:pl-5 flex items-center gap-1 text-peer-lime">
               Buy (Bid)
               <span className="text-[8px] font-bold text-indigo-500">(quote/base)</span>
             </span>
