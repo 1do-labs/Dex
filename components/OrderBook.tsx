@@ -105,8 +105,6 @@ const OrderBook: React.FC<OrderBookProps> = ({
         const url = new URL(MOSS_CONFIG.OFFCHAIN_API);
         url.searchParams.set('status', 'open');
         url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
-        url.searchParams.set('tokenIn', payToken.address);
-        url.searchParams.set('tokenOut', receiveToken.address);
         const res = await fetch(url.toString(), { cache: 'no-store' });
         const json = await res.json();
         if (!res.ok) {
