@@ -9,6 +9,7 @@ interface OrderBookProps {
   payToken: Token;
   receiveToken: Token;
   onOrderClick: (order: Order) => void;
+  onOrderFill?: (order: Order) => void;
   selectedOrderIds: string[];
 }
 
@@ -85,6 +86,7 @@ const OrderBook: React.FC<OrderBookProps> = ({
   payToken,
   receiveToken,
   onOrderClick,
+  onOrderFill,
   selectedOrderIds,
 }) => {
   const [viewCount, setViewCount] = useState<number>(20);
@@ -119,12 +121,11 @@ const OrderBook: React.FC<OrderBookProps> = ({
           const tokenOut = String(item.tokenOut || '').toLowerCase();
           const payMatch = tokenIn === payToken.address?.toLowerCase();
           const receiveMatch = tokenOut === receiveToken.address?.toLowerCase();
-          const reversePay = tokenIn === receiveToken.address?.toLowerCase() && tokenOut === payToken.address?.toLowerCase();
-          if (!(payMatch && receiveMatch) && !reversePay) return;
-          const decimalsIn = payMatch ? payToken.decimals ?? 18 : receiveToken.decimals ?? 18;
-          const decimalsOut = payMatch ? receiveToken.decimals ?? 18 : payToken.decimals ?? 18;
-          const amountBase = payMatch ? amountIn : amountOut;
-          const amountQuote = payMatch ? amountOut : amountIn;
+          if (!(payMatch && receiveMatch)) return;
+          const decimalsIn = payToken.decimals ?? 18;
+          const decimalsOut = receiveToken.decimals ?? 18;
+          const amountBase = amountIn;
+          const amountQuote = amountOut;
           if (amountBase === 0n || amountQuote === 0n) return;
           const price = Number(formatUnits(amountQuote, decimalsOut)) / Number(formatUnits(amountBase, decimalsIn));
           const amountNum = Number(formatUnits(amountBase, decimalsIn));
@@ -135,11 +136,11 @@ const OrderBook: React.FC<OrderBookProps> = ({
             price,
             amount: amountNum,
             total: totalNum,
-            type: payMatch ? 'ask' : 'bid',
+            type: 'ask',
           });
         });
-        setAsks(parsed.filter((o) => o.type === 'ask').sort((a, b) => a.price - b.price));
-        setBids(parsed.filter((o) => o.type === 'bid').sort((a, b) => b.price - a.price));
+        setAsks(parsed.sort((a, b) => a.price - b.price));
+        setBids([]);
       } catch (err: any) {
         setError(err?.message || 'Failed to load orders');
         setAsks([]);

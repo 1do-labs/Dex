@@ -43,17 +43,9 @@ const TradingView: React.FC<TradingViewProps> = ({
   }, [activeMarket.price]);
 
   const handleOrderClick = (order: Order) => {
-    setSelectedOrders(prev => {
-      const exists = prev.find(o => o.id === order.id);
-      if (exists) {
-        return prev.filter(o => o.id !== order.id);
-      } else {
-        if (prev.length > 0 && prev[0].type !== order.type) {
-          return [order]; 
-        }
-        return [...prev, order];
-      }
-    });
+    setSelectedOrders([order]);
+    setTradePrice(order.price.toFixed(6));
+    setTradeAmount(order.amount.toFixed(4));
   };
 
   const handlePopularPairClick = (baseSymbol: string, quoteSymbol: string) => {
