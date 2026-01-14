@@ -297,20 +297,6 @@ const OrderBook: React.FC<OrderBookProps> = ({
           </div>
 
           {/* SPREAD INDICATOR */}
-          <div className="sticky top-0 z-30 my-1 py-1 sm:py-1.5 flex justify-between items-center px-2 sm:px-4 bg-indigo-950/95 backdrop-blur-md rounded border-2 border-indigo-700 shadow-lg shrink-0">
-             <span className="text-[9px] text-indigo-400 font-bold uppercase tracking-wider">
-               {displayMode === 'both' ? 'Spread' : (displayMode === 'bids' ? 'Best Bid' : 'Best Ask')}
-             </span>
-             <div className="flex items-center gap-2">
-               <span className={`text-sm sm:text-lg font-black ${market.change >= 0 ? 'text-peer-lime' : 'text-peer-pink'}`}>
-                  {market.price.toFixed(4)}
-               </span>
-               <span className="text-white text-[9px] opacity-50 font-bold hidden xs:inline">
-                 Last Price
-               </span>
-             </div>
-          </div>
-
           {/* BIDS (Buy Orders) -> PINK/RED */}
           <div className="flex flex-col pt-1">
             {bids.slice(0, 40).map((order) => (
