@@ -91,7 +91,8 @@ const TradingView: React.FC<TradingViewProps> = ({
            </div>
            <div className="flex overflow-x-auto pb-1 md:pb-0 no-scrollbar gap-2 -mx-1 px-1">
              {POPULAR_PAIRS.map((pair) => {
-               const isActive = base.symbol === pair.base && quote.symbol === pair.quote;
+               const isActive =
+                 payToken.symbol === pair.base && receiveToken.symbol === pair.quote;
                return (
                  <button
                    key={`${pair.base}-${pair.quote}`}
