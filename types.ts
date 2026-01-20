@@ -23,6 +23,16 @@ export interface Order {
   amount: number;
   total: number;
   type: 'bid' | 'ask';
+  signature?: string;
+  raw?: {
+    makerWallet: string;
+    tokenIn: string;
+    tokenOut: string;
+    amountIn: string;
+    amountOut: string;
+    expiry: string;
+    nonce: string;
+  };
 }
 
 export interface ChartDataPoint {

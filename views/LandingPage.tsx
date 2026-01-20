@@ -1,14 +1,10 @@
 import React from 'react';
+import Link from 'next/link';
 import Button from '../components/Button';
 import Card from '../components/Card';
 import { POPULAR_PAIRS } from '../constants';
 
-interface LandingPageProps {
-  onLaunchApp: () => void;
-  onSelectMarket: (base: string, quote: string) => void;
-}
-
-const LandingPage: React.FC<LandingPageProps> = ({ onLaunchApp, onSelectMarket }) => {
+const LandingPage: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 md:pt-24 space-y-16 md:space-y-24">
       
@@ -27,9 +23,11 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLaunchApp, onSelectMarket }
             Stack your orders like blocks and trade peer-to-peer with zero middle-men.
           </p>
           <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
-            <Button size="lg" variant="primary" onClick={onLaunchApp} className="w-full sm:w-auto text-xl md:text-2xl px-8 md:px-12 py-4 md:py-6 rounded-2xl">
-              LAUNCH APP 🚀
-            </Button>
+            <Link href="/trade/ETH-USDC" className="w-full sm:w-auto">
+              <Button size="lg" variant="primary" className="w-full text-xl md:text-2xl px-8 md:px-12 py-4 md:py-6 rounded-2xl">
+                LAUNCH APP 🚀
+              </Button>
+            </Link>
             <Button size="lg" variant="secondary" className="w-full sm:w-auto bg-indigo-800/50 border-indigo-700">
               LEARN MORE
             </Button>
@@ -73,32 +71,34 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLaunchApp, onSelectMarket }
             <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tight">Trending Markets</h2>
             <p className="text-indigo-400 font-bold text-xs md:text-sm">Start trading with our most popular block sets</p>
           </div>
-          <button onClick={onLaunchApp} className="text-peer-cyan font-black text-sm hover:underline">View All Markets →</button>
+          <Link href="/trade/ETH-USDC" className="text-peer-cyan font-black text-sm hover:underline">View All Markets →</Link>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
            {POPULAR_PAIRS.slice(0, 4).map((pair) => (
-             <Card 
+             <Link 
                key={`${pair.base}-${pair.quote}`} 
-               className="hover:scale-105 transition-all cursor-pointer group border-indigo-800 p-4"
-               onClick={() => onSelectMarket(pair.base, pair.quote)}
+               href={`/trade/${pair.base}-${pair.quote}`}
+               className="hover:scale-105 transition-all cursor-pointer group"
              >
-               <div className="flex justify-between items-start mb-4">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl md:text-2xl">🧱</span>
-                    <span className="font-black text-lg md:text-xl">{pair.base}/{pair.quote}</span>
-                  </div>
-                  <span className="text-peer-lime font-black text-sm">+2.45%</span>
-               </div>
-               <div className="space-y-1">
-                 <div className="text-[10px] text-indigo-400 font-black uppercase tracking-widest">Price</div>
-                 <div className="text-xl md:text-2xl font-black font-mono">3,452.12</div>
-               </div>
-               <div className="mt-4 md:mt-6 pt-4 border-t-2 border-indigo-900/50 flex justify-between items-center opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity">
-                  <span className="text-[10px] md:text-xs font-bold text-indigo-400">Vol: 1.2M</span>
-                  <span className="bg-peer-cyan text-indigo-900 px-3 py-1 rounded-lg font-black text-xs">TRADE</span>
-               </div>
-             </Card>
+               <Card className="border-indigo-800 p-4 h-full">
+                 <div className="flex justify-between items-start mb-4">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xl md:text-2xl">🧱</span>
+                      <span className="font-black text-lg md:text-xl">{pair.base}/{pair.quote}</span>
+                    </div>
+                    <span className="text-peer-lime font-black text-sm">+2.45%</span>
+                 </div>
+                 <div className="space-y-1">
+                   <div className="text-[10px] text-indigo-400 font-black uppercase tracking-widest">Price</div>
+                   <div className="text-xl md:text-2xl font-black font-mono">3,452.12</div>
+                 </div>
+                 <div className="mt-4 md:mt-6 pt-4 border-t-2 border-indigo-900/50 flex justify-between items-center opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity">
+                    <span className="text-[10px] md:text-xs font-bold text-indigo-400">Vol: 1.2M</span>
+                    <span className="bg-peer-cyan text-indigo-900 px-3 py-1 rounded-lg font-black text-xs">TRADE</span>
+                 </div>
+               </Card>
+             </Link>
            ))}
         </div>
       </section>

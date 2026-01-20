@@ -1,6 +1,89 @@
 import React, { useState, useEffect } from 'react';
+import { useAccount, usePublicClient, useWriteContract } from 'wagmi';
+import { encodeFunctionData, getAddress, parseUnits, erc20Abi } from 'viem';
 import { Order, Token } from '../types';
 import Button from './Button';
+import { MOSS_CONFIG } from '../mossConfig';
+import { signTokenPermit } from '../services/tokenPermit';
+
+const PEER_DEX_ABI = [
+  {
+    type: 'function',
+    name: 'fillSignedOrderAsBuyer',
+    inputs: [
+      {
+        name: 'fillParams',
+        type: 'tuple',
+        components: [
+          {
+            name: 'order',
+            type: 'tuple',
+            components: [
+              { name: 'makerWallet', type: 'address' },
+              { name: 'tokenIn', type: 'address' },
+              { name: 'tokenOut', type: 'address' },
+              { name: 'amountIn', type: 'uint256' },
+              { name: 'amountOut', type: 'uint256' },
+              { name: 'expiry', type: 'uint256' },
+              { name: 'nonce', type: 'uint256' },
+            ],
+          },
+          { name: 'amountIn', type: 'uint256' },
+          { name: 'buyerWallet', type: 'address' },
+          { name: 'recipient', type: 'address' },
+        ],
+      },
+      {
+        name: 'buyerPermit',
+        type: 'tuple',
+        components: [
+          { name: 'asset', type: 'address' },
+          { name: 'spender', type: 'address' },
+          { name: 'value', type: 'uint256' },
+          { name: 'deadline', type: 'uint256' },
+          { name: 'signature', type: 'bytes' },
+        ],
+      },
+      { name: 'makerSignature', type: 'bytes' },
+    ],
+    outputs: [
+      { name: 'amountInFilled', type: 'uint256' },
+      { name: 'amountOutCharged', type: 'uint256' },
+      { name: 'remainingIn', type: 'uint256' },
+    ],
+    stateMutability: 'nonpayable',
+  },
+] as const;
+
+const RUN_LOGIC_ABI = [
+  {
+    type: 'function',
+    name: 'runLogic',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'logic', type: 'address' },
+      { name: 'data', type: 'bytes' },
+    ],
+    outputs: [
+      { name: 'success', type: 'bool' },
+      { name: 'result', type: 'bytes' },
+    ],
+  },
+] as const;
+
+const MOSS_ACCOUNT_EXECUTE_ABI = [
+  {
+    type: 'function',
+    name: 'execute',
+    stateMutability: 'payable',
+    inputs: [
+      { name: 'target', type: 'address' },
+      { name: 'value', type: 'uint256' },
+      { name: 'data', type: 'bytes' },
+    ],
+    outputs: [],
+  },
+] as const;
 
 interface MatchOrderModalProps {
   isOpen: boolean;
@@ -9,6 +92,7 @@ interface MatchOrderModalProps {
   baseToken: Token;
   quoteToken: Token;
   onConfirm: () => void;
+  onOrderPlaced?: () => void;
 }
 
 const MatchOrderModal: React.FC<MatchOrderModalProps> = ({ 
@@ -17,15 +101,23 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
   orders,
   baseToken,
   quoteToken,
-  onConfirm
+  onConfirm,
+  onOrderPlaced
 }) => {
   const [fillAmount, setFillAmount] = useState<string>('');
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  
+  const { address: account } = useAccount();
+  const publicClient = usePublicClient();
+  const { writeContractAsync } = useWriteContract();
 
   useEffect(() => {
     if (orders.length > 0) {
       const total = orders.reduce((sum, o) => sum + o.amount, 0);
       setFillAmount(total.toFixed(4));
     }
+    setMessage(null);
   }, [orders]);
 
   if (!isOpen || orders.length === 0) return null;
@@ -34,18 +126,165 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
   const userAction = isBid ? 'SELL' : 'BUY';
   const actionColor = isBid ? 'text-red-400' : 'text-peer-lime'; 
   
-  const maxAmount = orders.reduce((sum, o) => sum + o.amount, 0);
-  const totalOriginalCost = orders.reduce((sum, o) => sum + o.total, 0);
+  const maxAmount = orders.reduce((sum, o) => sum + o.amount, 0); 
+  const totalOriginalCost = orders.reduce((sum, o) => sum + o.total, 0); 
   const avgPrice = maxAmount > 0 ? totalOriginalCost / maxAmount : 0;
 
   const currentAmount = parseFloat(fillAmount) || 0;
-  const currentCost = currentAmount * avgPrice;
+  const proportion = maxAmount > 0 ? currentAmount / maxAmount : 0;
+  const currentCost = totalOriginalCost * proportion;
 
   const handleAmountChange = (val: string) => {
     if (parseFloat(val) > maxAmount) {
       setFillAmount(maxAmount.toFixed(4));
     } else {
       setFillAmount(val);
+    }
+  };
+
+  const getDecimals = async (token: Token) => {
+    if (token.decimals !== undefined) return token.decimals;
+    if (!publicClient || !token.address) return 18;
+    try {
+      const client = publicClient as any;
+      return (await client.readContract({
+        address: getAddress(token.address),
+        abi: erc20Abi,
+        functionName: 'decimals',
+      })) as number;
+    } catch {
+      return 18;
+    }
+  };
+
+  const handleMatch = async () => {
+    setIsProcessing(true);
+    setMessage(null);
+    try {
+      if (!account) throw new Error('Connect wallet first');
+      
+      // Currently only supporting Single Order Fill correctly for simplicity
+      // (Batch filling logic would require `batchFillOrders` or loop)
+      const targetOrder = orders[0];
+      if (!targetOrder.raw) {
+          throw new Error('Invalid order data (missing raw)');
+      }
+
+      // Normalize order struct + signature for contract call
+      const signature = typeof targetOrder.signature === 'string'
+        ? targetOrder.signature
+        : (targetOrder as any).signature?.signature;
+      if (!signature) {
+        throw new Error('Order missing signature');
+      }
+
+      const normalizedOrder = {
+        makerWallet: getAddress(targetOrder.raw.makerWallet),
+        tokenIn: getAddress(targetOrder.raw.tokenIn),
+        tokenOut: getAddress(targetOrder.raw.tokenOut),
+        amountIn: BigInt(targetOrder.raw.amountIn),
+        amountOut: BigInt(targetOrder.raw.amountOut),
+        expiry: BigInt(targetOrder.raw.expiry),
+        nonce: BigInt(targetOrder.raw.nonce),
+      };
+
+      // Calculate fill amount in maker's tokenIn units
+      // Ask: tokenIn = base. Bid: tokenIn = quote.
+      const decimalsIn = normalizedOrder.tokenIn.toLowerCase() === (baseToken.address || '').toLowerCase()
+        ? await getDecimals(baseToken)
+        : await getDecimals(quoteToken);
+      const decimalsOut = normalizedOrder.tokenOut.toLowerCase() === (baseToken.address || '').toLowerCase()
+        ? await getDecimals(baseToken)
+        : await getDecimals(quoteToken);
+
+      const desiredTokenInAmount = targetOrder.type === 'ask'
+        ? fillAmount
+        : currentCost.toFixed(6);
+      const contractFillAmount = parseUnits(desiredTokenInAmount, decimalsIn);
+
+      if (contractFillAmount === 0n) throw new Error('Fill amount too small');
+      if (contractFillAmount > normalizedOrder.amountIn) {
+        throw new Error('Fill amount exceeds order size');
+      }
+
+      // tokenOut we must pay to maker
+      const expectedOut = (normalizedOrder.amountOut * contractFillAmount) / normalizedOrder.amountIn;
+
+      if (!MOSS_CONFIG.CONTRACTS.peerDex || MOSS_CONFIG.CONTRACTS.peerDex === '0x0000000000000000000000000000000000000000') {
+        throw new Error('PeerDex configuration missing');
+      }
+
+      const buyerWallet = getAddress(account);
+      const ownerProvider = (window as any).ethereum;
+      if (!ownerProvider) throw new Error('No wallet found');
+      if (!publicClient) throw new Error('RPC not initialized');
+
+      const permitDeadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
+      const { signature: permitSignature } = await signTokenPermit({
+        buyerWallet,
+        asset: normalizedOrder.tokenOut,
+        spender: normalizedOrder.makerWallet,
+        value: expectedOut,
+        deadline: permitDeadline,
+        chainId: MOSS_CONFIG.CHAIN_ID,
+        tokenManageLogic: MOSS_CONFIG.CONTRACTS.tokenManage,
+        publicClient,
+        ownerProvider,
+      });
+
+      const fillData = encodeFunctionData({
+        abi: PEER_DEX_ABI,
+        functionName: 'fillSignedOrderAsBuyer',
+        args: [
+          {
+            order: normalizedOrder,
+            amountIn: contractFillAmount,
+            buyerWallet,
+            recipient: buyerWallet,
+          },
+          {
+            asset: normalizedOrder.tokenOut,
+            spender: normalizedOrder.makerWallet,
+            value: expectedOut,
+            deadline: permitDeadline,
+            signature: permitSignature,
+          },
+          signature as `0x${string}`,
+        ],
+      });
+      const runLogicCalldata = encodeFunctionData({
+        abi: RUN_LOGIC_ABI,
+        functionName: 'runLogic',
+        args: [MOSS_CONFIG.CONTRACTS.peerDex, fillData],
+      });
+      const sameWallet = buyerWallet.toLowerCase() === normalizedOrder.makerWallet.toLowerCase();
+      const tx = sameWallet
+        ? await writeContractAsync({
+            address: buyerWallet,
+            abi: RUN_LOGIC_ABI,
+            functionName: 'runLogic',
+            args: [MOSS_CONFIG.CONTRACTS.peerDex, fillData],
+          })
+        : await writeContractAsync({
+            address: buyerWallet,
+            abi: MOSS_ACCOUNT_EXECUTE_ABI,
+            functionName: 'execute',
+            args: [normalizedOrder.makerWallet, 0n, runLogicCalldata],
+          });
+
+      setMessage(`Tx Sent: ${tx.slice(0, 10)}...`);
+      if (onOrderPlaced) onOrderPlaced();
+      
+      // Wait for receipt if possible, or just close
+      setTimeout(() => {
+          onConfirm(); 
+      }, 2000);
+
+    } catch (err: any) {
+      console.error(err);
+      setMessage(err?.message || 'Match Failed');
+    } finally {
+      setIsProcessing(false);
     }
   };
 
@@ -79,7 +318,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
                <div key={order.id} className="bg-indigo-900/50 rounded-xl p-3 border-l-4 border-indigo-700 flex justify-between items-center">
                   <div>
                     <div className="flex items-center gap-2">
-                       <span className="text-[10px] text-indigo-400 font-bold uppercase">ID: {order.id}</span>
+                       <span className="text-[10px] text-indigo-400 font-bold uppercase">ID: {order.id.slice(0, 8)}</span>
                        <span className="text-[10px] bg-indigo-800 px-1.5 rounded text-indigo-300 font-mono truncate max-w-[60px] md:max-w-[80px]">{order.maker}</span>
                     </div>
                     <div className="text-white font-bold text-sm md:text-base">{order.amount.toFixed(4)} {baseToken.symbol}</div>
@@ -126,17 +365,21 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
              </span>
           </div>
 
+          {message && (
+             <div className="text-xs text-center font-bold text-peer-cyan bg-indigo-900/80 p-2 rounded-lg border border-indigo-600">
+               {message}
+             </div>
+          )}
+
           <Button 
             variant={isBid ? 'danger' : 'success'} 
             fullWidth 
             size="lg"
             className="uppercase tracking-widest text-lg md:text-xl py-3 md:py-4 shadow-xl mt-1"
-            onClick={() => {
-              alert(`Batch Trade Successful! Action: ${userAction} ${currentAmount} ${baseToken.symbol}`);
-              onConfirm();
-            }}
+            onClick={handleMatch}
+            disabled={isProcessing}
           >
-            CONFIRM {userAction}
+            {isProcessing ? 'SIGNING...' : `CONFIRM ${userAction}`}
           </Button>
         </div>
       </div>

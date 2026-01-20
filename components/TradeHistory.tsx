@@ -1,0 +1,253 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useAccount } from 'wagmi';
+import { formatUnits, getAddress } from 'viem';
+import { Market, Token } from '../types';
+import { MOSS_CONFIG } from '../mossConfig';
+
+type HistoryItem = {
+  id: string;
+  side: 'buy' | 'sell';
+  price: number;
+  amount: number;
+  total: number;
+  status: string;
+  createdAt?: string;
+  expiry?: string;
+  isExpired?: boolean;
+};
+
+interface TradeHistoryProps {
+  market: Market;
+  baseToken: Token;
+  quoteToken: Token;
+  refreshTrigger?: number;
+  status?: 'open' | 'all' | 'any';
+  includeExpired?: boolean;
+  emptyText?: string;
+}
+
+const TradeHistory: React.FC<TradeHistoryProps> = ({
+  market,
+  baseToken,
+  quoteToken,
+  refreshTrigger = 0,
+  status = 'all',
+  includeExpired = true,
+  emptyText = 'No history',
+}) => {
+  const { address: account } = useAccount();
+  const [isMounted, setIsMounted] = useState(false);
+  const [items, setItems] = useState<HistoryItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const baseAddr = baseToken.address?.toLowerCase();
+  const quoteAddr = quoteToken.address?.toLowerCase();
+  const baseDecimals = baseToken.decimals ?? 18;
+  const quoteDecimals = quoteToken.decimals ?? 18;
+
+  const formatTime = (value?: string) => {
+    if (!value) return '--';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '--';
+    const pad = (val: number) => String(val).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  };
+
+  const getStatusClass = (status: string) => {
+    const normalized = status.toLowerCase();
+    if (normalized === 'open' || normalized === 'partial') return 'text-peer-lime';
+    if (normalized === 'filled') return 'text-peer-cyan';
+    if (normalized === 'expired') return 'text-peer-pink';
+    if (normalized === 'cancelled') return 'text-indigo-400';
+    return 'text-indigo-300';
+  };
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
+  useEffect(() => {
+    const fetchHistory = async () => {
+      if (!isMounted || !account || !baseAddr || !quoteAddr) {
+        setItems([]);
+        return;
+      }
+      setLoading(true);
+      setError(null);
+      try {
+        const maker = getAddress(account);
+        const baseUrl = new URL(
+          MOSS_CONFIG.OFFCHAIN_API,
+          typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
+        );
+        const buildUrl = (tokenIn: string, tokenOut: string) => {
+          const url = new URL(baseUrl.toString());
+          if (status) {
+            url.searchParams.set('status', status);
+          }
+          if (includeExpired) {
+            url.searchParams.set('includeExpired', '1');
+          }
+          url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
+          url.searchParams.set('maker', maker);
+          if (MOSS_CONFIG.CONTRACTS.peerDex && MOSS_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000') {
+            url.searchParams.set('logic', MOSS_CONFIG.CONTRACTS.peerDex);
+          }
+          url.searchParams.set('tokenIn', tokenIn);
+          url.searchParams.set('tokenOut', tokenOut);
+          url.searchParams.set('limit', '50');
+          url.searchParams.set('_t', Date.now().toString());
+          return url.toString();
+        };
+
+        const fetchSide = async (tokenIn: string, tokenOut: string) => {
+          const res = await fetch(buildUrl(tokenIn, tokenOut), { cache: 'no-store' });
+          const json = await res.json();
+          if (!res.ok) {
+            throw new Error(json?.error || `HTTP ${res.status}`);
+          }
+          return Array.isArray(json?.data) ? json.data : [];
+        };
+
+        const [sellSide, buySide] = await Promise.all([
+          fetchSide(baseAddr, quoteAddr),
+          fetchSide(quoteAddr, baseAddr),
+        ]);
+
+        const data = [...sellSide, ...buySide];
+        const deduped = new Map<string, any>();
+        data.forEach((item: any) => {
+          const id = item.orderHash || item.id;
+          if (id) deduped.set(id, item);
+        });
+
+        const nowSec = BigInt(Math.floor(Date.now() / 1000));
+        const parsed: HistoryItem[] = [];
+        Array.from(deduped.values()).forEach((item: any) => {
+          const amountIn = BigInt(item.amountIn ?? 0);
+          const amountOut = BigInt(item.amountOut ?? 0);
+          const tokenIn = String(item.tokenIn || '').toLowerCase();
+          const tokenOut = String(item.tokenOut || '').toLowerCase();
+          const id = item.orderHash || item.id;
+          const expiryValue = BigInt(item.expiry ?? 0);
+          const statusRaw = String(item.status || 'open').toLowerCase();
+          const isExpired =
+            expiryValue > 0n && expiryValue <= nowSec && (statusRaw === 'open' || statusRaw === 'partial')
+              ? true
+              : false;
+          const displayStatus = isExpired ? 'expired' : statusRaw;
+
+          if (!id) return;
+          if (tokenIn === baseAddr && tokenOut === quoteAddr) {
+            const baseAmt = Number(formatUnits(amountIn, baseDecimals));
+            const quoteAmt = Number(formatUnits(amountOut, quoteDecimals));
+            if (!baseAmt || !quoteAmt) return;
+            parsed.push({
+              id,
+              side: 'sell',
+              price: quoteAmt / baseAmt,
+              amount: baseAmt,
+              total: quoteAmt,
+              status: displayStatus,
+              createdAt: item.createdAt || item.updatedAt || item.lastSeen,
+              expiry: item.expiry?.toString?.() ?? item.expiry,
+              isExpired,
+            });
+          }
+          if (tokenIn === quoteAddr && tokenOut === baseAddr) {
+            const baseAmt = Number(formatUnits(amountOut, baseDecimals));
+            const quoteAmt = Number(formatUnits(amountIn, quoteDecimals));
+            if (!baseAmt || !quoteAmt) return;
+            parsed.push({
+              id,
+              side: 'buy',
+              price: quoteAmt / baseAmt,
+              amount: baseAmt,
+              total: quoteAmt,
+              status: displayStatus,
+              createdAt: item.createdAt || item.updatedAt || item.lastSeen,
+              expiry: item.expiry?.toString?.() ?? item.expiry,
+              isExpired,
+            });
+          }
+        });
+
+        parsed.sort((a, b) => {
+          const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return tb - ta;
+        });
+
+        setItems(parsed);
+      } catch (err: any) {
+        setError(err?.message || 'Failed to load history');
+        setItems([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchHistory();
+  }, [account, baseAddr, quoteAddr, baseDecimals, quoteDecimals, refreshTrigger, status, includeExpired, isMounted]);
+
+  const rows = useMemo(() => items.slice(0, 20), [items]);
+
+  if (!isMounted || !account) {
+    return (
+      <div className="p-4 flex flex-col items-center justify-center h-full gap-2 opacity-60">
+        <span className="text-indigo-400 font-bold text-sm">Connect wallet to view history</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col h-full">
+      <div className="flex justify-between items-center px-4 py-2 text-[10px] uppercase font-black text-indigo-400 tracking-widest border-b border-indigo-800">
+        <span className="w-[18%] text-left">Side</span>
+        <span className="w-[20%] text-left">Price</span>
+        <span className="w-[20%] text-right">Amt</span>
+        <span className="w-[22%] text-right">Total</span>
+        <span className="w-[20%] text-right">Status</span>
+      </div>
+      <div className="flex-1 overflow-y-auto custom-scrollbar">
+        {loading ? (
+          <div className="text-center text-indigo-500 text-xs py-4">Loading...</div>
+        ) : error ? (
+          <div className="text-center text-peer-pink text-xs py-4">{error}</div>
+        ) : rows.length === 0 ? (
+          <div className="text-center text-indigo-500 text-xs py-4">{emptyText}</div>
+        ) : (
+          rows.map((row) => (
+            <div
+              key={row.id}
+              className={`flex items-center px-4 py-2 border-b border-indigo-800/60 text-xs ${row.isExpired ? 'opacity-50 pointer-events-none select-none' : ''}`}
+            >
+              <span className={`w-[18%] text-left font-black ${row.side === 'buy' ? 'text-peer-lime' : 'text-peer-pink'}`}>
+                {row.side.toUpperCase()}
+              </span>
+              <span className="w-[20%] text-left font-mono text-indigo-100">
+                {row.price.toFixed(4)}
+              </span>
+              <span className="w-[20%] text-right font-mono text-indigo-200">
+                {row.amount.toFixed(4)}
+              </span>
+              <span className="w-[22%] text-right font-mono text-indigo-300">
+                {row.total.toFixed(4)}
+              </span>
+              <span className="w-[20%] text-right text-indigo-400 flex flex-col items-end">
+                <span className={`font-bold ${getStatusClass(row.status)}`}>{row.status}</span>
+                <span className="text-[10px] text-indigo-500">{formatTime(row.createdAt)}</span>
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+      <div className="px-4 py-2 text-[10px] text-indigo-500 border-t border-indigo-800/60">
+        Pair: {market.base.symbol}/{market.quote.symbol}
+      </div>
+    </div>
+  );
+};
+
+export default TradeHistory;

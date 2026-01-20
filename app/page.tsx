@@ -1,7 +1,6 @@
-"use client";
-
-import App from '../App';
+import React from 'react';
+import LandingPage from '../views/LandingPage';
 
 export default function HomePage() {
-  return <App />;
+  return <LandingPage />;
 }

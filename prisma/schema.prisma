@@ -1,0 +1,80 @@
+// PeerDex off-chain order storage for multi-wallet and multi-chain aggregation.
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Order {
+  id        String   @id @default(uuid())
+  maker     String
+  chainId   Int
+  logic     String?
+  tokenIn   String
+  tokenOut  String
+  amountIn  BigInt
+  amountOut BigInt
+  expiry    BigInt
+  nonce     String
+  orderHash Bytes    @unique
+  signature Json
+  publisher    String?
+  publisherSig Json?
+  status    OrderStatus @default(open)
+  filledIn  BigInt   @default(0)
+  filledOut BigInt   @default(0)
+  meta      Json?
+  lastSeen  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  trades        Trade[]
+  cancellations Cancellation[]
+
+  @@unique([maker, nonce])
+  @@index([status, chainId, logic, tokenIn, tokenOut, expiry, createdAt])
+}
+
+model Trade {
+  id        String  @id @default(uuid())
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId   String
+  filler    String
+  fillIn    BigInt
+  fillOut   BigInt
+  txHash    String?
+  createdAt DateTime @default(now())
+}
+
+model Cancellation {
+  id        String  @id @default(uuid())
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId   String
+  canceller String
+  reason    String?
+  createdAt DateTime @default(now())
+}
+
+model SyncState {
+  id        String   @id
+  chainId   Int
+  logic     String?
+  lastBlock BigInt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([chainId, logic])
+}
+
+enum OrderStatus {
+  open
+  partial
+  filled
+  cancelled
+  expired
+}

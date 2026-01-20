@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import Card from './Card';
 import { Market, Order, Token } from '../types';
 import { formatUnits } from 'viem';
 import { MOSS_CONFIG } from '../mossConfig';
@@ -11,6 +10,7 @@ interface OrderBookProps {
   onOrderClick: (order: Order) => void;
   onOrderFill?: (order: Order) => void;
   selectedOrderIds: string[];
+  refreshTrigger?: number;
 }
 
 interface OrderStripProps {
@@ -19,21 +19,22 @@ interface OrderStripProps {
   market: Market;
   isSelected: boolean;
   onClick: () => void;
+  maxTotal?: number;
 }
 
-const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, market, isSelected, onClick }) => {
+const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, market, isSelected, onClick, maxTotal = 100 }) => {
   return (
     <div 
       onClick={onClick}
       className={`
-        relative w-full group cursor-pointer transition-all duration-200 
-        ${isSelected ? 'translate-x-1 sm:translate-x-2 z-20 scale-[1.01] sm:scale-[1.03] my-1 drop-shadow-2xl' : 'hover:translate-x-1 hover:z-10 mb-[2px]'}
+        relative w-full group cursor-pointer transition-all duration-150 mb-[2px]
+        ${isSelected ? 'translate-x-1 z-20 scale-[1.02] drop-shadow-xl my-1' : 'hover:translate-x-1 hover:z-10'}
       `}
     >
       <div 
         className={`
-          w-full px-1 sm:px-2 py-1 rounded-md border-b-2 sm:border-b-4 border-r-2 sm:border-r-4 border-t border-l
-          flex justify-between items-center relative overflow-hidden transition-colors
+          w-full px-2 py-1 rounded-md border-b-2 border-r-2 border-t border-l
+          flex justify-between items-center relative overflow-hidden
           ${isSelected 
              ? '!bg-peer-yellow !border-yellow-600 !border-t-yellow-300 !border-l-yellow-300 !text-indigo-900' 
              : (isBid 
@@ -42,42 +43,32 @@ const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, market, isSelecte
           }
         `}
       >
-        {/* Selection Checkmark Icon */}
+        {/* Selection Checkmark Overlay */}
         {isSelected && (
-          <div className="absolute left-0 top-0 bottom-0 w-6 sm:w-8 bg-black/10 flex items-center justify-center border-r border-black/10 z-30">
-            <span className="text-indigo-900 font-black text-sm sm:text-lg">✓</span>
+          <div className="absolute left-0 top-0 bottom-0 w-6 bg-black/10 flex items-center justify-center border-r border-black/10 z-30">
+            <span className="text-indigo-900 font-black text-xs">✓</span>
           </div>
         )}
 
-        {/* Side Indicator Strip for Selected Items */}
-        {isSelected && (
-           <div className={`absolute right-0 top-0 bottom-0 w-1 sm:w-2 ${isBid ? 'bg-peer-pink' : 'bg-peer-lime'}`}></div>
-        )}
-
-        {/* Lego Studs Visual */}
+        {/* Lego Studs Decoration */}
         {!isSelected && (
-          <div className="absolute left-1 top-1/2 -translate-y-1/2 flex flex-col gap-[1px] md:gap-[2px] opacity-40">
-             <div className={`w-1 h-1 md:w-1.5 md:h-1.5 rounded-full shadow-inner ${isBid ? 'bg-green-900/30' : 'bg-pink-950/30'}`}></div>
-             <div className={`w-1 h-1 md:w-1.5 md:h-1.5 rounded-full shadow-inner ${isBid ? 'bg-green-900/30' : 'bg-pink-950/30'}`}></div>
+          <div className="absolute left-1 top-1/2 -translate-y-1/2 flex flex-col gap-[2px] opacity-40">
+             <div className={`w-1 h-1 rounded-full shadow-inner ${isBid ? 'bg-green-900/30' : 'bg-pink-950/30'}`}></div>
+             <div className={`w-1 h-1 rounded-full shadow-inner ${isBid ? 'bg-green-900/30' : 'bg-pink-950/30'}`}></div>
           </div>
         )}
 
         {/* Content */}
-        <div className={`relative z-10 w-[38%] text-left flex items-center gap-1 sm:gap-2 ${isSelected ? 'pl-7 sm:pl-10 font-black text-[10px] sm:text-sm' : 'pl-3 sm:pl-4'}`}>
-          <span className={`font-mono tracking-tight ${isSelected ? '' : 'font-black text-[10px] sm:text-xs'}`}>{order.price.toFixed(4)}</span>
-          {isSelected && (
-            <span className="text-[9px] text-indigo-700 font-black px-2 py-[2px] rounded bg-white/70 border border-indigo-200">
-              quote/base
-            </span>
-          )}
+        <div className={`relative z-10 w-[35%] text-left flex items-center gap-1 ${isSelected ? 'pl-8 font-black' : 'pl-3 font-bold'}`}>
+          <span className="font-mono text-xs tracking-tight">{order.price.toFixed(4)}</span>
         </div>
         
-        <div className="relative z-10 w-[27%] text-center">
-          <span className={`${isSelected ? 'font-black text-[10px] sm:text-sm' : 'font-bold text-[10px] sm:text-xs opacity-90'}`}>{order.amount.toFixed(2)}</span>
+        <div className="relative z-10 w-[30%] text-right font-mono text-xs opacity-90 font-bold">
+          {order.amount.toFixed(2)}
         </div>
 
-        <div className={`relative z-10 w-[35%] text-right ${isSelected ? 'pr-2 sm:pr-4 font-black text-[10px] sm:text-sm' : 'pr-1 font-bold opacity-80 text-[10px]'}`}>
-           <span>{order.total.toFixed(2)}</span>
+        <div className={`relative z-10 w-[35%] text-right font-mono text-xs ${isSelected ? 'font-black' : 'font-bold opacity-80'}`}>
+           {order.total.toFixed(2)}
         </div>
       </div>
     </div>
@@ -91,82 +82,121 @@ const OrderBook: React.FC<OrderBookProps> = ({
   onOrderClick,
   onOrderFill,
   selectedOrderIds,
+  refreshTrigger = 0,
 }) => {
   const [asks, setAsks] = useState<Order[]>([]);
   const [bids, setBids] = useState<Order[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // View Settings
+  const [viewMode, setViewMode] = useState<'both' | 'asks' | 'bids'>('both');
+  const [depth, setDepth] = useState<number>(20);
+
   useEffect(() => {
     const fetchOrders = async () => {
-      if (!payToken.address || !receiveToken.address) return;
+      // Use Market Base/Quote for parsing, not user selection
+      const baseAddr = market.base.address?.toLowerCase();
+      const quoteAddr = market.quote.address?.toLowerCase();
+      const baseDecimals = market.base.decimals ?? 18;
+      const quoteDecimals = market.quote.decimals ?? 18;
+
+      if (!baseAddr || !quoteAddr) return;
+
       setLoading(true);
       setError(null);
       try {
-        const url = new URL(MOSS_CONFIG.OFFCHAIN_API);
-        url.searchParams.set('status', 'open');
-        url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
-        const res = await fetch(url.toString(), { cache: 'no-store' });
-        const json = await res.json();
-        if (!res.ok) {
-          throw new Error(json?.error || `HTTP ${res.status}`);
-        }
-        const data = Array.isArray(json?.data) ? json.data : [];
+        const baseUrl = new URL(
+          MOSS_CONFIG.OFFCHAIN_API,
+          typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
+        );
+        const buildUrl = (tokenIn: string, tokenOut: string) => {
+          const url = new URL(baseUrl.toString());
+          url.searchParams.set('status', 'open');
+          url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
+          if (MOSS_CONFIG.CONTRACTS.peerDex && MOSS_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000') {
+            url.searchParams.set('logic', MOSS_CONFIG.CONTRACTS.peerDex);
+          }
+          url.searchParams.set('tokenIn', tokenIn);
+          url.searchParams.set('tokenOut', tokenOut);
+          url.searchParams.set('_t', Date.now().toString()); // Prevent caching
+          return url.toString();
+        };
+
+        const fetchSide = async (tokenIn: string, tokenOut: string) => {
+          const res = await fetch(buildUrl(tokenIn, tokenOut), { cache: 'no-store' });
+          const json = await res.json();
+          if (!res.ok) {
+            throw new Error(json?.error || `HTTP ${res.status}`);
+          }
+          return Array.isArray(json?.data) ? json.data : [];
+        };
+
+        const [sellSide, buySide] = await Promise.all([
+          fetchSide(baseAddr, quoteAddr),
+          fetchSide(quoteAddr, baseAddr),
+        ]);
+
+        const data = [...sellSide, ...buySide];
         const parsed: Order[] = [];
         data.forEach((item: any) => {
           const amountIn = BigInt(item.amountIn ?? 0);
           const amountOut = BigInt(item.amountOut ?? 0);
           const tokenIn = String(item.tokenIn || '').toLowerCase();
           const tokenOut = String(item.tokenOut || '').toLowerCase();
-          const payAddr = payToken.address?.toLowerCase();
-          const recvAddr = receiveToken.address?.toLowerCase();
-          const payDecimals = payToken.decimals ?? 18;
-          const recvDecimals = receiveToken.decimals ?? 18;
+          const makerWallet = item.maker || item.makerWallet;
+          const signature = typeof item.signature === 'string' ? item.signature : item.signature?.signature;
 
-          // Ask: tokenIn = pay (sell pay), tokenOut = receive (get receive)
-          if (tokenIn === payAddr && tokenOut === recvAddr) {
-            const baseAmt = Number(formatUnits(amountIn, payDecimals)); // pay token amount
-            const quoteAmt = Number(formatUnits(amountOut, recvDecimals)); // receive token amount
+          const raw = {
+            makerWallet,
+            tokenIn: item.tokenIn,
+            tokenOut: item.tokenOut,
+            amountIn: amountIn.toString(),
+            amountOut: amountOut.toString(),
+            expiry: item.expiry ?? '0',
+            nonce: item.nonce ?? '0',
+          };
+
+          // Ask: Maker Selling Base (tokenIn=Base) for Quote (tokenOut=Quote)
+          if (tokenIn === baseAddr && tokenOut === quoteAddr) {
+            const baseAmt = Number(formatUnits(amountIn, baseDecimals)); 
+            const quoteAmt = Number(formatUnits(amountOut, quoteDecimals));
             if (baseAmt === 0 || quoteAmt === 0) return;
-            const price = quoteAmt / baseAmt; // quote per base
+            const price = quoteAmt / baseAmt; // Quote per Base
             const totalNum = quoteAmt;
             parsed.push({
               id: item.orderHash || item.id,
-              maker: item.maker,
+              maker: makerWallet,
               price,
               amount: baseAmt,
               total: totalNum,
               type: 'ask',
+              signature,
+              raw,
             });
           }
 
-          // Bid: tokenIn = receive (pay quote), tokenOut = pay (receive base)
-          if (tokenIn === recvAddr && tokenOut === payAddr) {
-            const baseAmt = Number(formatUnits(amountOut, payDecimals)); // pay token amount user wants
-            const quoteAmt = Number(formatUnits(amountIn, recvDecimals)); // receive token they pay
+          // Bid: Maker Buying Base (tokenIn=Quote) for Base (tokenOut=Base)
+          if (tokenIn === quoteAddr && tokenOut === baseAddr) {
+            const baseAmt = Number(formatUnits(amountOut, baseDecimals)); // Maker receives Base
+            const quoteAmt = Number(formatUnits(amountIn, quoteDecimals)); // Maker pays Quote
             if (baseAmt === 0 || quoteAmt === 0) return;
-            const price = quoteAmt / baseAmt; // quote per base
+            const price = quoteAmt / baseAmt; // Quote per Base
             const totalNum = quoteAmt;
             parsed.push({
               id: item.orderHash || item.id,
-              maker: item.maker,
+              maker: makerWallet,
               price,
               amount: baseAmt,
               total: totalNum,
               type: 'bid',
+              signature,
+              raw,
             });
           }
         });
-        setAsks(
-          parsed
-            .filter((o) => o.type === 'ask')
-            .sort((a, b) => a.price - b.price),
-        );
-        setBids(
-          parsed
-            .filter((o) => o.type === 'bid')
-            .sort((a, b) => b.price - a.price),
-        );
+        setAsks(parsed.filter((o) => o.type === 'ask').sort((a, b) => a.price - b.price));
+        setBids(parsed.filter((o) => o.type === 'bid').sort((a, b) => b.price - a.price));
       } catch (err: any) {
         setError(err?.message || 'Failed to load orders');
         setAsks([]);
@@ -176,144 +206,142 @@ const OrderBook: React.FC<OrderBookProps> = ({
       }
     };
     fetchOrders();
-  }, [payToken.address, payToken.decimals, receiveToken.address, receiveToken.decimals]);
+  }, [payToken.address, payToken.decimals, receiveToken.address, receiveToken.decimals, market.base.address, market.quote.address, market.base.decimals, market.quote.decimals, refreshTrigger]);
 
-  const bestAsk = asks[0]?.price ?? null;
-  const bestBid = bids[0]?.price ?? null;
-  const mid =
-    bestAsk && bestBid ? (bestAsk + bestBid) / 2 : bestAsk || bestBid || null;
+  // Derived lists based on view mode and depth
+  const visibleAsks = React.useMemo(() => {
+    if (viewMode === 'bids') return [];
+    const limit = viewMode === 'both' ? depth : depth * 2;
+    // Asks need to be reversed for display (High price top, Low price bottom near spread)
+    const bestAsks = asks.slice(0, limit);
+    // Display order: Highest price at top. So sort DESC.
+    return bestAsks.sort((a, b) => b.price - a.price);
+  }, [asks, viewMode, depth]);
+
+  const visibleBids = React.useMemo(() => {
+    if (viewMode === 'asks') return [];
+    const limit = viewMode === 'both' ? depth : depth * 2;
+    // Bids sorted DESC (Best bid first).
+    // We want slice BEST N bids.
+    return bids.slice(0, limit);
+  }, [bids, viewMode, depth]);
+
   return (
-    <Card 
-      title="Order Blocks" 
-      icon="🧱" 
-      color="bg-peer-cyan" 
-      className="h-full flex flex-col"
-    >
-      <div className="flex flex-col gap-3">
-        <div className="flex justify-between items-center px-2 sm:px-4 py-2 text-[10px] font-black uppercase text-indigo-300 tracking-widest border-b-2 border-indigo-900/50">
-          <div className="flex items-center gap-3">
-            <span>Market</span>
-            <span className="text-white">{payToken.symbol}/{receiveToken.symbol}</span>
-            <span className="text-[9px] text-indigo-400">(price in {receiveToken.symbol})</span>
-          </div>
-          <div className="flex items-center gap-3 text-[9px] font-bold">
-            <span className="text-peer-lime">Best Bid: {bestBid ? bestBid.toFixed(4) : '--'}</span>
-            <span className="text-peer-pink">Best Ask: {bestAsk ? bestAsk.toFixed(4) : '--'}</span>
-            <span className="text-indigo-300">Mid: {mid ? mid.toFixed(4) : '--'}</span>
-          </div>
+    <div className="flex flex-col h-full bg-indigo-900/20">
+      {/* HEADER */}
+      <div className="flex justify-between items-center px-4 py-2 text-[10px] uppercase font-black text-indigo-400 tracking-widest border-b border-indigo-800">
+        <span className="w-[35%] text-left">Price({market.quote.symbol})</span>
+        <span className="w-[30%] text-right">Amt({market.base.symbol})</span>
+        <span className="w-[35%] text-right">Total</span>
+      </div>
+
+      {/* TOOLBAR */}
+      <div className="flex justify-between items-center px-4 py-2 border-b border-indigo-800 bg-indigo-950/30">
+        {/* View Modes */}
+        <div className="flex gap-1">
+          <button 
+            onClick={() => setViewMode('both')}
+            className={`p-1 rounded hover:bg-white/10 ${viewMode === 'both' ? 'bg-indigo-700' : ''}`}
+            title="Both Sides"
+          >
+             <div className="flex flex-col gap-[2px]">
+               <div className="w-4 h-1.5 bg-peer-pink rounded-sm"></div>
+               <div className="w-4 h-1.5 bg-peer-lime rounded-sm"></div>
+             </div>
+          </button>
+          <button 
+            onClick={() => setViewMode('bids')}
+            className={`p-1 rounded hover:bg-white/10 ${viewMode === 'bids' ? 'bg-indigo-700' : ''}`}
+            title="Bids Only"
+          >
+             <div className="flex flex-col gap-[2px]">
+               <div className="w-4 h-1.5 bg-peer-lime rounded-sm"></div>
+               <div className="w-4 h-1.5 bg-peer-lime rounded-sm"></div>
+             </div>
+          </button>
+          <button 
+            onClick={() => setViewMode('asks')}
+            className={`p-1 rounded hover:bg-white/10 ${viewMode === 'asks' ? 'bg-indigo-700' : ''}`}
+            title="Asks Only"
+          >
+             <div className="flex flex-col gap-[2px]">
+               <div className="w-4 h-1.5 bg-peer-pink rounded-sm"></div>
+               <div className="w-4 h-1.5 bg-peer-pink rounded-sm"></div>
+             </div>
+          </button>
         </div>
 
-        <div className="flex flex-col">
-          <div className="flex justify-between px-2 sm:px-4 py-1.5 text-[9px] font-black uppercase text-indigo-400 tracking-widest border-b-2 border-indigo-900/50 mb-1">
-            <span className="w-[38%] text-left pl-3 md:pl-5 flex items-center gap-1 text-peer-pink">
-              Sell (Ask)
-              <span className="text-[8px] font-bold text-indigo-500">(quote/base)</span>
-            </span>
-            <span className="w-[27%] text-center">Amt (base)</span>
-            <span className="w-[35%] text-right pr-1">Total (quote)</span>
-          </div>
-
-          <div className="flex-1 overflow-hidden flex flex-col relative min-h-[200px]">
-            <div className="flex-1 overflow-y-auto px-1 sm:px-2 py-1 md:py-2 custom-scrollbar flex flex-col bg-indigo-900/20 rounded-lg mx-1 mb-1 inner-shadow">
-              {loading ? (
-                <div className="text-center text-indigo-300 text-xs py-6">Loading off-chain orders...</div>
-              ) : error ? (
-                <div className="text-center text-red-300 text-xs py-6">{error}</div>
-              ) : asks.length === 0 ? (
-                <div className="text-center text-indigo-300 text-xs py-6">No asks</div>
-              ) : (
-                asks.slice(0, 40).map((order) => (
-                  <OrderStrip
-                    key={order.id}
-                    order={order}
-                    isBid={false}
-                    market={market}
-                    isSelected={selectedOrderIds.includes(order.id)}
-                    onClick={() => onOrderClick(order)}
-                  />
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-col">
-          <div className="flex justify-between px-2 sm:px-4 py-1.5 text-[9px] font-black uppercase text-indigo-400 tracking-widest border-b-2 border-indigo-900/50 mb-1">
-            <span className="w-[38%] text-left pl-3 md:pl-5 flex items-center gap-1 text-peer-lime">
-              Buy (Bid)
-              <span className="text-[8px] font-bold text-indigo-500">(quote/base)</span>
-            </span>
-            <span className="w-[27%] text-center">Amt (base)</span>
-            <span className="w-[35%] text-right pr-1">Total (quote)</span>
-          </div>
-          <div className="flex-1 overflow-hidden flex flex-col relative min-h-[200px]">
-            <div className="flex-1 overflow-y-auto px-1 sm:px-2 py-1 md:py-2 custom-scrollbar flex flex-col bg-indigo-900/20 rounded-lg mx-1 mb-1 inner-shadow">
-              {loading ? (
-                <div className="text-center text-indigo-300 text-xs py-6">Loading off-chain orders...</div>
-              ) : error ? (
-                <div className="text-center text-red-300 text-xs py-6">{error}</div>
-              ) : bids.length === 0 ? (
-                <div className="text-center text-indigo-300 text-xs py-6">No bids</div>
-              ) : (
-                bids.slice(0, 40).map((order) => (
-                  <OrderStrip
-                    key={order.id}
-                    order={order}
-                    isBid={true}
-                    market={market}
-                    isSelected={selectedOrderIds.includes(order.id)}
-                    onClick={() => onOrderClick(order)}
-                  />
-                ))
-              )}
-            </div>
-          </div>
+        {/* Depth Selector */}
+        <div className="flex gap-2 text-[10px] font-bold">
+           {[10, 20, 40].map(d => (
+             <button
+               key={d}
+               onClick={() => setDepth(d)}
+               className={`px-2 py-0.5 rounded transition-colors ${depth === d ? 'bg-peer-cyan text-indigo-900' : 'text-indigo-500 hover:text-white'}`}
+             >
+               {d}
+             </button>
+           ))}
         </div>
       </div>
 
-      {/* List Container */}
-      <div className="flex-1 overflow-hidden flex flex-col relative min-h-0">
-        <div className="flex-1 overflow-y-auto px-1 sm:px-2 py-1 md:py-2 custom-scrollbar flex flex-col bg-indigo-900/20 rounded-lg mx-1 mb-1 inner-shadow">
-          {loading ? (
-            <div className="text-center text-indigo-300 text-xs py-6">Loading off-chain orders...</div>
-          ) : error ? (
-            <div className="text-center text-red-300 text-xs py-6">{error}</div>
-          ) : asks.length === 0 && bids.length === 0 ? (
-            <div className="text-center text-indigo-300 text-xs py-6">No off-chain orders yet.</div>
-          ) : null}
-          
-          {/* ASKS (Sell Orders) -> GREEN/LIME */}
-          <div className="flex flex-col-reverse justify-end pb-1">
-            {asks.slice(0, 40).map((order) => (
-              <OrderStrip 
-                key={order.id} 
-                order={order} 
-                isBid={false} 
-                market={market} 
-                isSelected={selectedOrderIds.includes(order.id)}
-                onClick={() => onOrderClick(order)}
-              />
-            ))}
-          </div>
+      {/* ORDER LIST CONTAINER */}
+      <div className="flex-1 overflow-hidden flex flex-col relative px-2 py-2">
+         <div className="absolute inset-0 overflow-y-auto custom-scrollbar flex flex-col px-2">
+            
+            {/* ASKS (Red/Pink) */}
+            {(viewMode === 'both' || viewMode === 'asks') && (
+              <div className={`flex flex-col justify-end pb-2 gap-[1px] ${viewMode === 'asks' ? 'flex-1' : 'min-h-0 flex-1'}`}>
+                 {loading ? (
+                    <div className="text-center text-indigo-500 text-xs py-4">Loading...</div>
+                 ) : visibleAsks.length === 0 ? (
+                    <div className="flex-1 flex items-center justify-center text-center text-indigo-600/50 text-xs py-10">No Sell Orders</div>
+                 ) : (
+                    visibleAsks.map(o => (
+                       <OrderStrip 
+                         key={o.id} 
+                         order={o} 
+                         isBid={false} 
+                         market={market} 
+                         isSelected={selectedOrderIds.includes(o.id)}
+                         onClick={() => onOrderClick(o)}
+                       />
+                    ))
+                 )}
+              </div>
+            )}
 
-          {/* SPREAD INDICATOR */}
-          {/* BIDS (Buy Orders) -> PINK/RED */}
-          <div className="flex flex-col pt-1">
-            {bids.slice(0, 40).map((order) => (
-              <OrderStrip 
-                key={order.id} 
-                order={order} 
-                isBid={true} 
-                market={market} 
-                isSelected={selectedOrderIds.includes(order.id)}
-                onClick={() => onOrderClick(order)}
-              />
-            ))}
-          </div>
-          
-        </div>
+            {/* SPREAD / MID PRICE */}
+            <div className="sticky my-2 py-2 border-y-2 border-indigo-800 bg-indigo-900 z-10 flex justify-between px-4 items-center shadow-lg rounded-lg shrink-0">
+                <span className={`font-black font-mono text-lg ${market.change >= 0 ? 'text-peer-lime' : 'text-peer-pink'}`}>{market.price.toFixed(4)}</span>
+                <span className="text-indigo-400 text-xs font-bold">Spread: 0.1%</span>
+            </div>
+
+            {/* BIDS (Green/Lime) */}
+            {(viewMode === 'both' || viewMode === 'bids') && (
+              <div className={`flex flex-col pt-2 gap-[1px] ${viewMode === 'bids' ? 'flex-1' : 'min-h-0 flex-1'}`}>
+                 {loading ? (
+                    <div className="text-center text-indigo-500 text-xs py-4">Loading...</div>
+                 ) : visibleBids.length === 0 ? (
+                    <div className="flex-1 flex items-center justify-center text-center text-indigo-600/50 text-xs py-10">No Buy Orders</div>
+                 ) : (
+                    visibleBids.map(o => (
+                       <OrderStrip 
+                         key={o.id} 
+                         order={o} 
+                         isBid={true} 
+                         market={market} 
+                         isSelected={selectedOrderIds.includes(o.id)}
+                         onClick={() => onOrderClick(o)}
+                       />
+                    ))
+                 )}
+              </div>
+            )}
+
+         </div>
       </div>
-    </Card>
+    </div>
   );
 };
 

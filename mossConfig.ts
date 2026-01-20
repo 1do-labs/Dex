@@ -34,7 +34,7 @@ export const MOSS_CONFIG = {
   CHAIN_ID: Number(readEnv('CHAIN_ID')) || sepoliaDeployments.chainId,
   OFFCHAIN_API:
     readEnv('OFFCHAIN_API') ||
-    'https://os.mossdapp.com/api/peerdex/orders',
+    '/api/peerdex/orders',
   CONTRACTS: {
     factory: pick('FACTORY_CONTRACT', sepoliaDeployments.contracts.MossAccountOSFactory),
     implementation: pick('IMPLEMENTATION_CONTRACT', sepoliaDeployments.contracts.MossAccountOSImplementation),
