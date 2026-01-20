@@ -15,7 +15,6 @@ export default function ConnectWallet({ className }: { className?: string }) {
           accountStatus={{ smallScreen: 'avatar', largeScreen: 'full' }}
           showBalance={{ smallScreen: false, largeScreen: true }}
         />
-        {!mounted ? null : null}
       </div>
     </div>
   );
