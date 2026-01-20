@@ -58,15 +58,30 @@ const normalizeLogRecord = (log: any, payload: any) => {
   };
 };
 
+const normalizeAlchemySignature = (signature: string | null) => {
+  if (!signature) return '';
+  const raw = signature.trim();
+  if (!raw) return '';
+  if (raw.includes(',')) {
+    const parts = raw.split(',');
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith('v1=')) return trimmed.slice(3).toLowerCase();
+    }
+  }
+  if (raw.includes('=')) {
+    return raw.split('=').pop()?.trim().toLowerCase() || '';
+  }
+  return raw.startsWith('0x') ? raw.slice(2).toLowerCase() : raw.toLowerCase();
+};
+
 const verifyAlchemySignature = (
   rawBody: string,
   signature: string | null,
   authToken: string,
 ) => {
-  if (!signature) return false;
-  const normalized = signature.startsWith('0x')
-    ? signature.slice(2).toLowerCase()
-    : signature.toLowerCase();
+  const normalized = normalizeAlchemySignature(signature);
+  if (!normalized) return false;
   const digest = crypto
     .createHmac('sha256', authToken)
     .update(rawBody, 'utf8')

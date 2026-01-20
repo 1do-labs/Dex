@@ -61,6 +61,9 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
       if (exists) {
         return prev.filter(o => o.id !== order.id);
       }
+      if (prev.length > 0 && prev[0].type !== order.type) {
+        return [order];
+      }
       return [...prev, order];
     });
 
