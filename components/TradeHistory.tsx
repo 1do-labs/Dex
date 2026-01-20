@@ -170,10 +170,23 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
         args: [MOSS_CONFIG.CONTRACTS.peerDex, cancelData],
       });
 
-      await publicClient.waitForTransactionReceipt({
+      const receipt = await publicClient.waitForTransactionReceipt({
         hash: txHash as `0x${string}`,
       });
 
+      try {
+        if (typeof window !== 'undefined') {
+          const url = new URL('/api/peerdex/sync', window.location.origin);
+          url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
+          url.searchParams.set('fromBlock', receipt.blockNumber.toString());
+          url.searchParams.set('maxBlocks', '10');
+          await fetch(url.toString(), { cache: 'no-store' });
+        }
+      } catch {
+        // ignore sync errors
+      }
+
+      setItems((prev) => prev.filter((item) => item.id !== row.id));
       onAction?.();
       refreshItems();
     } catch (err: any) {

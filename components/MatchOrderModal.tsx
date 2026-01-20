@@ -276,9 +276,20 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
       if (publicClient) {
         try {
           setMessage('Waiting for confirmation...');
-          await publicClient.waitForTransactionReceipt({
+          const receipt = await publicClient.waitForTransactionReceipt({
             hash: tx as `0x${string}`,
           });
+          try {
+            if (typeof window !== 'undefined') {
+              const url = new URL('/api/peerdex/sync', window.location.origin);
+              url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
+              url.searchParams.set('fromBlock', receipt.blockNumber.toString());
+              url.searchParams.set('maxBlocks', '10');
+              await fetch(url.toString(), { cache: 'no-store' });
+            }
+          } catch {
+            // ignore sync errors
+          }
           setMessage('Tx Confirmed');
         } catch {
           // fall through
