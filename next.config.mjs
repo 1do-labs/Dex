@@ -7,7 +7,7 @@ const nextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
-  transpilePackages: ['@mossdapp/sdk', '@moss-labs/scw-connector'],
+  transpilePackages: ['@moss-labs/scw-connector'],
 };
 
 export default nextConfig;
