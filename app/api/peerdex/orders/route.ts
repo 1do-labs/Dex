@@ -2,10 +2,13 @@ import { prisma } from '@/server/prisma';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   decodeAbiParameters,
+  encodeAbiParameters,
   getAddress,
   hashTypedData,
+  keccak256,
   recoverTypedDataAddress,
   isAddress,
+  toBytes,
 } from 'viem';
 
 export const runtime = 'nodejs';
@@ -30,6 +33,9 @@ const SIGNED_ORDER_TYPES = {
 } as const;
 
 const SIGNED_ORDER_PRIMARY_TYPE = 'SignedOrder' as const;
+const SIGNED_ORDER_TYPE_STRING =
+  'SignedOrder(address makerWallet,address tokenIn,address tokenOut,uint256 amountIn,uint256 amountOut,uint256 expiry,uint256 nonce)';
+const SIGNED_ORDER_TYPEHASH = keccak256(toBytes(SIGNED_ORDER_TYPE_STRING));
 
 const MOSS_WRAPPER_PARAM = [
   {
@@ -51,6 +57,40 @@ type OrderInput = {
   expiry: string | number | bigint;
   nonce: string | number | bigint;
 };
+
+const hashSignedOrderStruct = (message: {
+  makerWallet: string;
+  tokenIn: string;
+  tokenOut: string;
+  amountIn: bigint;
+  amountOut: bigint;
+  expiry: bigint;
+  nonce: bigint;
+}) =>
+  keccak256(
+    encodeAbiParameters(
+      [
+        { name: 'typeHash', type: 'bytes32' },
+        { name: 'makerWallet', type: 'address' },
+        { name: 'tokenIn', type: 'address' },
+        { name: 'tokenOut', type: 'address' },
+        { name: 'amountIn', type: 'uint256' },
+        { name: 'amountOut', type: 'uint256' },
+        { name: 'expiry', type: 'uint256' },
+        { name: 'nonce', type: 'uint256' },
+      ],
+      [
+        SIGNED_ORDER_TYPEHASH,
+        message.makerWallet,
+        message.tokenIn,
+        message.tokenOut,
+        message.amountIn,
+        message.amountOut,
+        message.expiry,
+        message.nonce,
+      ],
+    ),
+  );
 
 const normalizeHex = (value: string) =>
   value.startsWith('0x') ? value : `0x${value}`;
@@ -155,12 +195,13 @@ export async function POST(req: NextRequest) {
       nonce,
     };
 
-    const orderHash = hashTypedData({
+    const eip712Hash = hashTypedData({
       domain,
       types: SIGNED_ORDER_TYPES,
       primaryType: SIGNED_ORDER_PRIMARY_TYPE,
       message,
     });
+    const orderHash = hashSignedOrderStruct(message);
 
     const signatureInput = body.signature ?? body.makerSignature ?? '';
     if (!signatureInput || typeof signatureInput !== 'string') {
@@ -220,6 +261,7 @@ export async function POST(req: NextRequest) {
         meta: {
           ...(body.meta ?? {}),
           recoveredSigner: recovered,
+          eip712Hash,
         },
         lastSeen: now,
       },
@@ -234,6 +276,7 @@ export async function POST(req: NextRequest) {
         meta: {
           ...(body.meta ?? {}),
           recoveredSigner: recovered,
+          eip712Hash,
         },
         lastSeen: now,
         ...(logic ? { logic } : {}),
@@ -246,6 +289,7 @@ export async function POST(req: NextRequest) {
         ok: true,
         id: record.id,
         orderHash,
+        eip712Hash,
         recoveredSigner: recovered,
       },
       { headers: corsHeaders },
