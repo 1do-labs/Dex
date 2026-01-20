@@ -273,12 +273,22 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
           });
 
       setMessage(`Tx Sent: ${tx.slice(0, 10)}...`);
-      if (onOrderPlaced) onOrderPlaced();
-      
-      // Wait for receipt if possible, or just close
-      setTimeout(() => {
-          onConfirm(); 
-      }, 2000);
+      if (publicClient) {
+        try {
+          setMessage('Waiting for confirmation...');
+          await publicClient.waitForTransactionReceipt({
+            hash: tx as `0x${string}`,
+          });
+          setMessage('Tx Confirmed');
+        } catch {
+          // fall through
+        }
+      }
+      if (onOrderPlaced) {
+        onOrderPlaced();
+        setTimeout(() => onOrderPlaced(), 4000);
+      }
+      onConfirm();
 
     } catch (err: any) {
       console.error(err);

@@ -237,6 +237,8 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
                   status="open"
                   includeExpired={false}
                   emptyText="No open orders"
+                  showCancel
+                  onAction={() => setOrderBookRefresh(c => c + 1)}
                 />
               ) : (
                 <TradeHistory

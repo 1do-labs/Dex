@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useAccount } from 'wagmi';
-import { formatUnits, getAddress } from 'viem';
+import { useAccount, usePublicClient, useWriteContract } from 'wagmi';
+import { encodeFunctionData, formatUnits, getAddress } from 'viem';
 import { Market, Token } from '../types';
 import { MOSS_CONFIG } from '../mossConfig';
 
 type HistoryItem = {
   id: string;
+  maker?: string;
   side: 'buy' | 'sell';
   price: number;
   amount: number;
@@ -14,6 +15,15 @@ type HistoryItem = {
   createdAt?: string;
   expiry?: string;
   isExpired?: boolean;
+  raw?: {
+    makerWallet: string;
+    tokenIn: string;
+    tokenOut: string;
+    amountIn: string;
+    amountOut: string;
+    expiry: string;
+    nonce: string;
+  };
 };
 
 interface TradeHistoryProps {
@@ -24,7 +34,49 @@ interface TradeHistoryProps {
   status?: 'open' | 'all' | 'any';
   includeExpired?: boolean;
   emptyText?: string;
+  showCancel?: boolean;
+  onAction?: () => void;
 }
+
+const PEER_DEX_ABI = [
+  {
+    type: 'function',
+    name: 'cancelSignedOrder',
+    inputs: [
+      {
+        name: 'order',
+        type: 'tuple',
+        components: [
+          { name: 'makerWallet', type: 'address' },
+          { name: 'tokenIn', type: 'address' },
+          { name: 'tokenOut', type: 'address' },
+          { name: 'amountIn', type: 'uint256' },
+          { name: 'amountOut', type: 'uint256' },
+          { name: 'expiry', type: 'uint256' },
+          { name: 'nonce', type: 'uint256' },
+        ],
+      },
+    ],
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+] as const;
+
+const RUN_LOGIC_ABI = [
+  {
+    type: 'function',
+    name: 'runLogic',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'logic', type: 'address' },
+      { name: 'data', type: 'bytes' },
+    ],
+    outputs: [
+      { name: 'success', type: 'bool' },
+      { name: 'result', type: 'bytes' },
+    ],
+  },
+] as const;
 
 const TradeHistory: React.FC<TradeHistoryProps> = ({
   market,
@@ -34,12 +86,18 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
   status = 'all',
   includeExpired = true,
   emptyText = 'No history',
+  showCancel = false,
+  onAction,
 }) => {
   const { address: account } = useAccount();
+  const publicClient = usePublicClient();
+  const { writeContractAsync } = useWriteContract();
   const [isMounted, setIsMounted] = useState(false);
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [cancelingId, setCancelingId] = useState<string | null>(null);
 
   const baseAddr = baseToken.address?.toLowerCase();
   const quoteAddr = quoteToken.address?.toLowerCase();
@@ -61,6 +119,68 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
     if (normalized === 'expired') return 'text-peer-pink';
     if (normalized === 'cancelled') return 'text-indigo-400';
     return 'text-indigo-300';
+  };
+
+  const refreshItems = () => {
+    setItems((prev) => [...prev]);
+  };
+
+  const handleCancel = async (row: HistoryItem) => {
+    if (!account) return;
+    if (!row.raw || !row.maker) {
+      setActionError('Missing order details');
+      return;
+    }
+    if (!MOSS_CONFIG.CONTRACTS.peerDex || MOSS_CONFIG.CONTRACTS.peerDex === '0x0000000000000000000000000000000000000000') {
+      setActionError('PeerDex configuration missing');
+      return;
+    }
+    if (!publicClient) {
+      setActionError('RPC not initialized');
+      return;
+    }
+    if (row.maker.toLowerCase() !== account.toLowerCase()) {
+      setActionError('Not the order owner');
+      return;
+    }
+
+    setActionError(null);
+    setCancelingId(row.id);
+    try {
+      const normalizedOrder = {
+        makerWallet: getAddress(row.raw.makerWallet),
+        tokenIn: getAddress(row.raw.tokenIn),
+        tokenOut: getAddress(row.raw.tokenOut),
+        amountIn: BigInt(row.raw.amountIn),
+        amountOut: BigInt(row.raw.amountOut),
+        expiry: BigInt(row.raw.expiry),
+        nonce: BigInt(row.raw.nonce),
+      };
+
+      const cancelData = encodeFunctionData({
+        abi: PEER_DEX_ABI,
+        functionName: 'cancelSignedOrder',
+        args: [normalizedOrder],
+      });
+
+      const txHash = await writeContractAsync({
+        address: getAddress(account),
+        abi: RUN_LOGIC_ABI,
+        functionName: 'runLogic',
+        args: [MOSS_CONFIG.CONTRACTS.peerDex, cancelData],
+      });
+
+      await publicClient.waitForTransactionReceipt({
+        hash: txHash as `0x${string}`,
+      });
+
+      onAction?.();
+      refreshItems();
+    } catch (err: any) {
+      setActionError(err?.message || 'Cancel failed');
+    } finally {
+      setCancelingId(null);
+    }
   };
 
   useEffect(() => {
@@ -145,6 +265,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
             if (!baseAmt || !quoteAmt) return;
             parsed.push({
               id,
+              maker: makerWallet,
               side: 'sell',
               price: quoteAmt / baseAmt,
               amount: baseAmt,
@@ -153,6 +274,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
               createdAt: item.createdAt || item.updatedAt || item.lastSeen,
               expiry: item.expiry?.toString?.() ?? item.expiry,
               isExpired,
+              raw,
             });
           }
           if (tokenIn === quoteAddr && tokenOut === baseAddr) {
@@ -161,6 +283,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
             if (!baseAmt || !quoteAmt) return;
             parsed.push({
               id,
+              maker: makerWallet,
               side: 'buy',
               price: quoteAmt / baseAmt,
               amount: baseAmt,
@@ -169,6 +292,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
               createdAt: item.createdAt || item.updatedAt || item.lastSeen,
               expiry: item.expiry?.toString?.() ?? item.expiry,
               isExpired,
+              raw,
             });
           }
         });
@@ -218,29 +342,49 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
         ) : rows.length === 0 ? (
           <div className="text-center text-indigo-500 text-xs py-4">{emptyText}</div>
         ) : (
-          rows.map((row) => (
-            <div
-              key={row.id}
-              className={`flex items-center px-4 py-2 border-b border-indigo-800/60 text-xs ${row.isExpired ? 'opacity-50 pointer-events-none select-none' : ''}`}
-            >
-              <span className={`w-[18%] text-left font-black ${row.side === 'buy' ? 'text-peer-lime' : 'text-peer-pink'}`}>
-                {row.side.toUpperCase()}
-              </span>
-              <span className="w-[20%] text-left font-mono text-indigo-100">
-                {row.price.toFixed(4)}
-              </span>
-              <span className="w-[20%] text-right font-mono text-indigo-200">
-                {row.amount.toFixed(4)}
-              </span>
-              <span className="w-[22%] text-right font-mono text-indigo-300">
-                {row.total.toFixed(4)}
-              </span>
-              <span className="w-[20%] text-right text-indigo-400 flex flex-col items-end">
-                <span className={`font-bold ${getStatusClass(row.status)}`}>{row.status}</span>
-                <span className="text-[10px] text-indigo-500">{formatTime(row.createdAt)}</span>
-              </span>
-            </div>
-          ))
+          <div>
+            {actionError && (
+              <div className="text-center text-peer-pink text-[10px] py-2">{actionError}</div>
+            )}
+            {rows.map((row) => {
+            const canCancel =
+              showCancel &&
+              !row.isExpired &&
+              (row.status === 'open' || row.status === 'partial');
+            return (
+              <div
+                key={row.id}
+                className={`flex items-center px-4 py-2 border-b border-indigo-800/60 text-xs ${row.isExpired ? 'opacity-50 pointer-events-none select-none' : ''}`}
+              >
+                <span className={`w-[18%] text-left font-black ${row.side === 'buy' ? 'text-peer-lime' : 'text-peer-pink'}`}>
+                  {row.side.toUpperCase()}
+                </span>
+                <span className="w-[20%] text-left font-mono text-indigo-100">
+                  {row.price.toFixed(4)}
+                </span>
+                <span className="w-[20%] text-right font-mono text-indigo-200">
+                  {row.amount.toFixed(4)}
+                </span>
+                <span className="w-[22%] text-right font-mono text-indigo-300">
+                  {row.total.toFixed(4)}
+                </span>
+                <span className="w-[20%] text-right text-indigo-400 flex flex-col items-end gap-1">
+                  <span className={`font-bold ${getStatusClass(row.status)}`}>{row.status}</span>
+                  <span className="text-[10px] text-indigo-500">{formatTime(row.createdAt)}</span>
+                  {canCancel && (
+                    <button
+                      onClick={() => handleCancel(row)}
+                      className="px-2 py-1 rounded-md border border-indigo-600 text-[10px] font-black uppercase tracking-wider text-indigo-200 hover:bg-indigo-800/60 disabled:opacity-50 disabled:cursor-not-allowed"
+                      disabled={cancelingId === row.id}
+                    >
+                      {cancelingId === row.id ? 'Canceling' : 'Cancel'}
+                    </button>
+                  )}
+                </span>
+              </div>
+            );
+            })}
+          </div>
         )}
       </div>
       <div className="px-4 py-2 text-[10px] text-indigo-500 border-t border-indigo-800/60">
