@@ -24,7 +24,11 @@ const LandingPage: React.FC = () => {
           </p>
           <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
             <Link href="/trade/ETH-USDC" className="w-full sm:w-auto">
-              <Button size="lg" variant="primary" className="w-full text-xl md:text-2xl px-8 md:px-12 py-4 md:py-6 rounded-2xl">
+              <Button
+                size="lg"
+                variant="primary"
+                className="w-full text-xl md:text-2xl px-8 md:px-12 py-4 md:py-6 rounded-2xl bg-peer-cyan border-cyan-700 text-indigo-900 hover:bg-cyan-400"
+              >
                 LAUNCH APP 🚀
               </Button>
             </Link>
