@@ -49,6 +49,51 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   const { address: account } = useAccount();
   const publicClient = usePublicClient();
   const payTokenAddress = payToken.address ? getAddress(payToken.address) : undefined;
+  const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+
+  const ACCOUNT_VIEW_ABI = [
+    {
+      type: 'function',
+      name: 'registry',
+      stateMutability: 'view',
+      inputs: [],
+      outputs: [{ name: '', type: 'address' }],
+    },
+    {
+      type: 'function',
+      name: 'registryTrusted',
+      stateMutability: 'view',
+      inputs: [],
+      outputs: [{ name: '', type: 'bool' }],
+    },
+  ] as const;
+
+  const LOGIC_REGISTRY_ABI = [
+    {
+      type: 'function',
+      name: 'getAppNFTByLogic',
+      stateMutability: 'view',
+      inputs: [{ name: 'logic', type: 'address' }],
+      outputs: [{ name: '', type: 'address' }],
+    },
+    {
+      type: 'function',
+      name: 'isSystemLogic',
+      stateMutability: 'view',
+      inputs: [{ name: 'logic', type: 'address' }],
+      outputs: [{ name: '', type: 'bool' }],
+    },
+  ] as const;
+
+  const ERC721_BALANCE_ABI = [
+    {
+      type: 'function',
+      name: 'balanceOf',
+      stateMutability: 'view',
+      inputs: [{ name: 'owner', type: 'address' }],
+      outputs: [{ name: '', type: 'uint256' }],
+    },
+  ] as const;
 
   const { data: payBalance } = useBalance({
     address: account,
@@ -114,6 +159,67 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
     return `${expirySeconds}s`;
   }, [expiryMode, expirySeconds, expiryTimestamp]);
 
+  const ensureWalletSupportsPeerDex = async (wallet: Address) => {
+    if (!publicClient) {
+      return { ok: false, reason: 'RPC not initialized' };
+    }
+    const peerDexLogic = MOSS_CONFIG.CONTRACTS.peerDex;
+    if (!peerDexLogic || peerDexLogic === ZERO_ADDRESS) {
+      return { ok: false, reason: 'PeerDex configuration missing' };
+    }
+    try {
+      const code = await publicClient.getBytecode({ address: wallet });
+      if (!code || code === '0x') {
+        return { ok: false, reason: 'Moss 钱包未部署，请先创建钱包。' };
+      }
+      const registry = (await publicClient.readContract({
+        address: wallet,
+        abi: ACCOUNT_VIEW_ABI,
+        functionName: 'registry',
+      })) as Address;
+      const trusted = (await publicClient.readContract({
+        address: wallet,
+        abi: ACCOUNT_VIEW_ABI,
+        functionName: 'registryTrusted',
+      })) as boolean;
+      if (!registry || registry === ZERO_ADDRESS) {
+        return { ok: false, reason: '钱包未配置 Registry，请先完成信任。' };
+      }
+      if (!trusted) {
+        return { ok: false, reason: '钱包未信任 Registry，请在 Settings 启用后再试。' };
+      }
+      const isSystem = (await publicClient.readContract({
+        address: registry,
+        abi: LOGIC_REGISTRY_ABI,
+        functionName: 'isSystemLogic',
+        args: [peerDexLogic],
+      })) as boolean;
+      if (isSystem) return { ok: true };
+
+      const appNft = (await publicClient.readContract({
+        address: registry,
+        abi: LOGIC_REGISTRY_ABI,
+        functionName: 'getAppNFTByLogic',
+        args: [peerDexLogic],
+      })) as Address;
+      if (!appNft || appNft === ZERO_ADDRESS) {
+        return { ok: false, reason: 'PeerDex 未在 Registry 注册，请稍后重试。' };
+      }
+      const balance = (await publicClient.readContract({
+        address: appNft,
+        abi: ERC721_BALANCE_ABI,
+        functionName: 'balanceOf',
+        args: [wallet],
+      })) as bigint;
+      if (balance === 0n) {
+        return { ok: false, reason: 'PeerDex 未安装，请先在 Moss Store 安装后再挂单。' };
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, reason: '读取 PeerDex 权限失败，请稍后重试。' };
+    }
+  };
+
   const openExpirySettings = () => {
     const now = Date.now();
     const targetMs =
@@ -171,6 +277,12 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       
       const amountInStr = externalAmount?.trim() || '';
       if (!amountInStr || Number(amountInStr) <= 0) throw new Error('Invalid amount');
+
+      const walletAccess = await ensureWalletSupportsPeerDex(getAddress(account) as Address);
+      if (!walletAccess.ok) {
+        setMessage(walletAccess.reason || 'PeerDex 未安装');
+        return;
+      }
 
       const decimalsIn = await getDecimals(payToken);
       const decimalsOut = await getDecimals(receiveToken);
