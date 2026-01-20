@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { decodeEventLog, getAddress, isAddress, parseAbiItem } from 'viem';
 import { prisma } from '@/server/prisma';
 
@@ -57,20 +58,46 @@ const normalizeLogRecord = (log: any, payload: any) => {
   };
 };
 
+const verifyAlchemySignature = (
+  rawBody: string,
+  signature: string | null,
+  authToken: string,
+) => {
+  if (!signature) return false;
+  const normalized = signature.startsWith('0x')
+    ? signature.slice(2).toLowerCase()
+    : signature.toLowerCase();
+  const digest = crypto
+    .createHmac('sha256', authToken)
+    .update(rawBody, 'utf8')
+    .digest('hex');
+  if (normalized.length !== digest.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(normalized), Buffer.from(digest));
+};
+
 export async function POST(req: NextRequest) {
   try {
-    const secret = process.env.PEERDEX_WEBHOOK_SECRET || process.env.ALCHEMY_WEBHOOK_SECRET;
-    if (secret) {
-      const provided =
-        req.headers.get('x-webhook-secret') ||
-        req.headers.get('x-peerdex-webhook') ||
-        '';
-      if (provided !== secret) {
+    const rawBody = await req.text();
+    const alchemyAuthToken = process.env.ALCHEMY_WEBHOOK_AUTH_TOKEN || '';
+    if (alchemyAuthToken) {
+      const signature = req.headers.get('x-alchemy-signature');
+      if (!verifyAlchemySignature(rawBody, signature, alchemyAuthToken)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+    } else {
+      const secret = process.env.PEERDEX_WEBHOOK_SECRET || '';
+      if (secret) {
+        const provided =
+          req.headers.get('x-webhook-secret') ||
+          req.headers.get('x-peerdex-webhook') ||
+          '';
+        if (provided !== secret) {
+          return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
       }
     }
 
-    const payload = await req.json();
+    const payload = rawBody ? JSON.parse(rawBody) : {};
     const logs = normalizeLogs(payload);
     if (!Array.isArray(logs) || logs.length === 0) {
       return NextResponse.json({ ok: true, processed: 0 });
