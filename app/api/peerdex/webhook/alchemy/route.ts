@@ -93,10 +93,20 @@ const verifyAlchemySignature = (
 export async function POST(req: NextRequest) {
   try {
     const rawBody = await req.text();
-    const alchemyAuthToken = process.env.ALCHEMY_WEBHOOK_AUTH_TOKEN || '';
-    if (alchemyAuthToken) {
+    const signingKeysRaw =
+      process.env.ALCHEMY_WEBHOOK_SIGNING_KEYS ||
+      process.env.ALCHEMY_WEBHOOK_SIGNING_KEY ||
+      '';
+    const signingKeys = signingKeysRaw
+      .split(',')
+      .map((key) => key.trim())
+      .filter(Boolean);
+    if (signingKeys.length > 0) {
       const signature = req.headers.get('x-alchemy-signature');
-      if (!verifyAlchemySignature(rawBody, signature, alchemyAuthToken)) {
+      const isValid = signingKeys.some((key) =>
+        verifyAlchemySignature(rawBody, signature, key),
+      );
+      if (!isValid) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
     } else {
