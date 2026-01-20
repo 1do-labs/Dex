@@ -249,6 +249,16 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
           const amountOut = BigInt(item.amountOut ?? 0);
           const tokenIn = String(item.tokenIn || '').toLowerCase();
           const tokenOut = String(item.tokenOut || '').toLowerCase();
+          const makerWallet = item.maker || item.makerWallet;
+          const raw = {
+            makerWallet,
+            tokenIn: item.tokenIn,
+            tokenOut: item.tokenOut,
+            amountIn: amountIn.toString(),
+            amountOut: amountOut.toString(),
+            expiry: item.expiry?.toString?.() ?? item.expiry ?? '0',
+            nonce: item.nonce?.toString?.() ?? item.nonce ?? '0',
+          };
           const id = item.orderHash || item.id;
           const expiryValue = BigInt(item.expiry ?? 0);
           const statusRaw = String(item.status || 'open').toLowerCase();
