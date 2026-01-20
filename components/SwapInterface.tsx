@@ -40,6 +40,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   const [showReceiveSelector, setShowReceiveSelector] = useState(false);
   const [orderJson, setOrderJson] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [needsInstall, setNeedsInstall] = useState(false);
   const [showExpirySettings, setShowExpirySettings] = useState(false);
   const [expirySeconds, setExpirySeconds] = useState<number>(1800);
   const [expiryMode, setExpiryMode] = useState<'relative' | 'absolute' | 'never'>('relative');
@@ -161,16 +162,16 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
 
   const ensureWalletSupportsPeerDex = async (wallet: Address) => {
     if (!publicClient) {
-      return { ok: false, reason: 'RPC not initialized' };
+      return { ok: false, reason: 'RPC not initialized', code: 'rpc' };
     }
     const peerDexLogic = MOSS_CONFIG.CONTRACTS.peerDex;
     if (!peerDexLogic || peerDexLogic === ZERO_ADDRESS) {
-      return { ok: false, reason: 'PeerDex configuration missing' };
+      return { ok: false, reason: 'PeerDex configuration missing', code: 'config' };
     }
     try {
       const code = await publicClient.getBytecode({ address: wallet });
       if (!code || code === '0x') {
-        return { ok: false, reason: 'Moss 钱包未部署，请先创建钱包。' };
+        return { ok: false, reason: 'Moss 钱包未部署，请先创建钱包。', code: 'deploy' };
       }
       const registry = (await publicClient.readContract({
         address: wallet,
@@ -183,10 +184,10 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
         functionName: 'registryTrusted',
       })) as boolean;
       if (!registry || registry === ZERO_ADDRESS) {
-        return { ok: false, reason: '钱包未配置 Registry，请先完成信任。' };
+        return { ok: false, reason: '钱包未配置 Registry，请先完成信任。', code: 'registry' };
       }
       if (!trusted) {
-        return { ok: false, reason: '钱包未信任 Registry，请在 Settings 启用后再试。' };
+        return { ok: false, reason: '钱包未信任 Registry，请在 Settings 启用后再试。', code: 'trust' };
       }
       const isSystem = (await publicClient.readContract({
         address: registry,
@@ -203,7 +204,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
         args: [peerDexLogic],
       })) as Address;
       if (!appNft || appNft === ZERO_ADDRESS) {
-        return { ok: false, reason: 'PeerDex 未在 Registry 注册，请稍后重试。' };
+        return { ok: false, reason: 'PeerDex 未在 Registry 注册，请稍后重试。', code: 'register' };
       }
       const balance = (await publicClient.readContract({
         address: appNft,
@@ -212,11 +213,11 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
         args: [wallet],
       })) as bigint;
       if (balance === 0n) {
-        return { ok: false, reason: 'PeerDex 未安装，请先在 Moss Store 安装后再挂单。' };
+        return { ok: false, reason: 'PeerDex 未安装，请先在 Moss Store 安装后再挂单。', code: 'not-installed' };
       }
       return { ok: true };
     } catch {
-      return { ok: false, reason: '读取 PeerDex 权限失败，请稍后重试。' };
+      return { ok: false, reason: '读取 PeerDex 权限失败，请稍后重试。', code: 'read' };
     }
   };
 
@@ -271,6 +272,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
     setIsProcessing(true);
     setMessage(null);
     setOrderJson(null);
+    setNeedsInstall(false);
     try {
       if (!account) throw new Error('Connect wallet first');
       if (!payToken.address || !receiveToken.address) throw new Error('Select tokens');
@@ -281,6 +283,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       const walletAccess = await ensureWalletSupportsPeerDex(getAddress(account) as Address);
       if (!walletAccess.ok) {
         setMessage(walletAccess.reason || 'PeerDex 未安装');
+        setNeedsInstall(walletAccess.code === 'not-installed');
         return;
       }
 
@@ -333,6 +336,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       const jsonText = JSON.stringify(payload, null, 2);
       setOrderJson(jsonText);
       setMessage('Order signed!');
+      setNeedsInstall(false);
 
       if (MOSS_CONFIG.OFFCHAIN_API) {
          try {
@@ -358,6 +362,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       onAmountChange('');
     } catch (err: any) {
       setMessage(err?.message || 'Failed');
+      setNeedsInstall(false);
     } finally {
       setIsProcessing(false);
     }
@@ -561,7 +566,17 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       <div className="mt-auto pt-2 flex flex-col gap-2">
           {message && (
             <div className="p-3 bg-indigo-900/80 rounded-xl text-xs font-bold text-indigo-200 border-2 border-indigo-700 shadow-lg animate-fade-in break-words">
-                {message}
+              <div>{message}</div>
+              {needsInstall && (
+                <a
+                  href="https://store.mossdapp.com"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2 inline-flex items-center justify-center px-3 py-1 rounded-lg bg-peer-cyan text-indigo-900 text-[10px] font-black uppercase tracking-widest border-b-4 border-cyan-700 hover:opacity-90 transition-colors"
+                >
+                  去 Moss Store 安装
+                </a>
+              )}
             </div>
           )}
           
