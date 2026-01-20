@@ -38,8 +38,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [showPaySelector, setShowPaySelector] = useState(false);
   const [showReceiveSelector, setShowReceiveSelector] = useState(false);
-  const [orderJson, setOrderJson] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [status, setStatus] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [needsInstall, setNeedsInstall] = useState(false);
   const [showExpirySettings, setShowExpirySettings] = useState(false);
   const [expirySeconds, setExpirySeconds] = useState<number>(1800);
@@ -171,7 +170,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
     try {
       const code = await publicClient.getBytecode({ address: wallet });
       if (!code || code === '0x') {
-        return { ok: false, reason: 'Moss 钱包未部署，请先创建钱包。', code: 'deploy' };
+        return { ok: false, reason: 'Moss wallet not deployed. Create wallet first.', code: 'deploy' };
       }
       const registry = (await publicClient.readContract({
         address: wallet,
@@ -184,10 +183,10 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
         functionName: 'registryTrusted',
       })) as boolean;
       if (!registry || registry === ZERO_ADDRESS) {
-        return { ok: false, reason: '钱包未配置 Registry，请先完成信任。', code: 'registry' };
+        return { ok: false, reason: 'Registry not configured. Trust it in settings first.', code: 'registry' };
       }
       if (!trusted) {
-        return { ok: false, reason: '钱包未信任 Registry，请在 Settings 启用后再试。', code: 'trust' };
+        return { ok: false, reason: 'Registry not trusted. Enable it in settings and try again.', code: 'trust' };
       }
       const isSystem = (await publicClient.readContract({
         address: registry,
@@ -204,7 +203,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
         args: [peerDexLogic],
       })) as Address;
       if (!appNft || appNft === ZERO_ADDRESS) {
-        return { ok: false, reason: 'PeerDex 未在 Registry 注册，请稍后重试。', code: 'register' };
+        return { ok: false, reason: 'PeerDex not registered in registry. Try again later.', code: 'register' };
       }
       const balance = (await publicClient.readContract({
         address: appNft,
@@ -213,11 +212,11 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
         args: [wallet],
       })) as bigint;
       if (balance === 0n) {
-        return { ok: false, reason: 'PeerDex 未安装，请先在 Moss Store 安装后再挂单。', code: 'not-installed' };
+        return { ok: false, reason: 'PeerDex not installed. Install in Moss Store first.', code: 'not-installed' };
       }
       return { ok: true };
     } catch {
-      return { ok: false, reason: '读取 PeerDex 权限失败，请稍后重试。', code: 'read' };
+      return { ok: false, reason: 'Failed to read PeerDex permissions. Try again later.', code: 'read' };
     }
   };
 
@@ -270,8 +269,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
 
   const handleTrade = async () => {
     setIsProcessing(true);
-    setMessage(null);
-    setOrderJson(null);
+    setStatus(null);
     setNeedsInstall(false);
     try {
       if (!account) throw new Error('Connect wallet first');
@@ -282,8 +280,14 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
 
       const walletAccess = await ensureWalletSupportsPeerDex(getAddress(account) as Address);
       if (!walletAccess.ok) {
-        setMessage(walletAccess.reason || 'PeerDex 未安装');
         setNeedsInstall(walletAccess.code === 'not-installed');
+        setStatus({
+          type: 'error',
+          text: walletAccess.code === 'not-installed' ? 'PeerDex not installed' : 'Unable to place order',
+        });
+        if (walletAccess.code !== 'not-installed') {
+          console.warn(walletAccess.reason || 'PeerDex access check failed');
+        }
         return;
       }
 
@@ -333,9 +337,6 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
         logic: MOSS_CONFIG.CONTRACTS.peerDex,
       };
 
-      const jsonText = JSON.stringify(payload, null, 2);
-      setOrderJson(jsonText);
-      setMessage('Order signed!');
       setNeedsInstall(false);
 
       if (MOSS_CONFIG.OFFCHAIN_API) {
@@ -348,21 +349,25 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
              });
              const data = await res.json();
              if (res.ok && data.ok) {
-                 setMessage('Order successfully placed on-chain (DB)!');
                  onOrderPlaced?.();
+                 setStatus({ type: 'success', text: 'Order placed' });
              } else {
-                 setMessage(`Order failed: ${data.error || 'Unknown error'}`);
+                 console.warn(`Order failed: ${data.error || 'Unknown error'}`);
+                 setStatus({ type: 'error', text: 'Order failed' });
              }
          } catch (e: any) {
              console.error(e);
-             setMessage(`Upload failed: ${e.message}`);
+             setStatus({ type: 'error', text: 'Order failed' });
          }
+      } else {
+        setStatus({ type: 'success', text: 'Order signed' });
       }
       
       onAmountChange('');
     } catch (err: any) {
-      setMessage(err?.message || 'Failed');
+      console.error(err);
       setNeedsInstall(false);
+      setStatus({ type: 'error', text: 'Action failed' });
     } finally {
       setIsProcessing(false);
     }
@@ -564,18 +569,33 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       </div>
 
       <div className="mt-auto pt-2 flex flex-col gap-2">
-          {message && (
-            <div className="p-3 bg-indigo-900/80 rounded-xl text-xs font-bold text-indigo-200 border-2 border-indigo-700 shadow-lg animate-fade-in break-words">
-              <div>{message}</div>
-              {needsInstall && (
-                <a
-                  href="https://store.mossdapp.com"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-2 inline-flex items-center justify-center px-3 py-1 rounded-lg bg-peer-cyan text-indigo-900 text-[10px] font-black uppercase tracking-widest border-b-4 border-cyan-700 hover:opacity-90 transition-colors"
+          {(status || needsInstall) && (
+            <div className="p-3 bg-indigo-900/80 rounded-xl text-xs font-bold border-2 border-indigo-700 shadow-lg animate-fade-in break-words">
+              {status && (
+                <div
+                  className={
+                    status.type === 'success'
+                      ? 'text-peer-lime'
+                      : status.type === 'error'
+                        ? 'text-peer-pink'
+                        : 'text-indigo-200'
+                  }
                 >
-                  去 Moss Store 安装
-                </a>
+                  {status.text}
+                </div>
+              )}
+              {needsInstall && (
+                <>
+                  <div className="text-indigo-200 mt-2">Install PeerDex in Moss Store first.</div>
+                  <a
+                    href="https://store.mossdapp.com"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2 inline-flex items-center justify-center px-3 py-1 rounded-lg bg-peer-cyan text-indigo-900 text-[10px] font-black uppercase tracking-widest border-b-4 border-cyan-700 hover:opacity-90 transition-colors"
+                  >
+                    Install in Moss Store
+                  </a>
+                </>
               )}
             </div>
           )}
@@ -591,15 +611,6 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
             {isProcessing ? 'Signing...' : `Buy ${market.base.symbol}`}
           </Button>
 
-          {orderJson && (
-              <div className="mt-2 p-3 bg-black/40 rounded-xl border-2 border-indigo-900/50 text-[10px] font-mono text-indigo-400 break-all cursor-pointer hover:text-white hover:border-peer-cyan transition-colors" onClick={() => navigator.clipboard.writeText(orderJson)}>
-                  <div className="flex justify-between mb-1 text-indigo-500 font-bold uppercase">
-                      <span>Order JSON</span>
-                      <span>Click to Copy</span>
-                  </div>
-                  {orderJson.slice(0, 100)}...
-              </div>
-          )}
       </div>
     </div>
   );

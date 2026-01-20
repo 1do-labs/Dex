@@ -106,7 +106,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
 }) => {
   const [fillAmount, setFillAmount] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   
   const { address: account } = useAccount();
   const publicClient = usePublicClient();
@@ -117,7 +117,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
       const total = orders.reduce((sum, o) => sum + o.amount, 0);
       setFillAmount(total.toFixed(4));
     }
-    setMessage(null);
+    setStatus(null);
   }, [orders]);
 
   if (!isOpen || orders.length === 0) return null;
@@ -159,7 +159,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
 
   const handleMatch = async () => {
     setIsProcessing(true);
-    setMessage(null);
+    setStatus(null);
     try {
       if (!account) throw new Error('Connect wallet first');
       
@@ -272,13 +272,12 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
             args: [normalizedOrder.makerWallet, 0n, runLogicCalldata],
           });
 
-      setMessage(`Tx Sent: ${tx.slice(0, 10)}...`);
       if (publicClient) {
         try {
-          setMessage('Waiting for confirmation...');
           const receipt = await publicClient.waitForTransactionReceipt({
             hash: tx as `0x${string}`,
           });
+          setStatus({ type: 'success', text: 'Fill succeeded' });
           try {
             if (typeof window !== 'undefined') {
               const url = new URL('/api/peerdex/sync', window.location.origin);
@@ -290,7 +289,6 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
           } catch {
             // ignore sync errors
           }
-          setMessage('Tx Confirmed');
         } catch {
           // fall through
         }
@@ -303,7 +301,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
 
     } catch (err: any) {
       console.error(err);
-      setMessage(err?.message || 'Match Failed');
+      setStatus({ type: 'error', text: 'Fill failed' });
     } finally {
       setIsProcessing(false);
     }
@@ -386,10 +384,12 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
              </span>
           </div>
 
-          {message && (
-             <div className="text-xs text-center font-bold text-peer-cyan bg-indigo-900/80 p-2 rounded-lg border border-indigo-600">
-               {message}
-             </div>
+          {status && (
+            <div
+              className={`text-[11px] font-bold text-center ${status.type === 'success' ? 'text-peer-lime' : 'text-peer-pink'}`}
+            >
+              {status.text}
+            </div>
           )}
 
           <Button 
