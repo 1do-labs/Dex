@@ -139,6 +139,7 @@ export const signTokenPermit = async ({
   asset,
   spender,
   value,
+  nonceOverride,
   deadline,
   chainId,
   tokenManageLogic,
@@ -149,12 +150,13 @@ export const signTokenPermit = async ({
   asset: Address;
   spender: Address;
   value: bigint;
+  nonceOverride?: bigint;
   deadline: bigint;
   chainId: number;
   tokenManageLogic: Address;
   publicClient: any;
   ownerProvider: any;
-}): Promise<{ signature: `0x${string}`; digest: `0x${string}` }> => {
+}): Promise<{ signature: `0x${string}`; digest: `0x${string}`; nonce: bigint }> => {
   if (!publicClient) throw new Error('RPC not initialized');
   if (!tokenManageLogic || tokenManageLogic === ZERO_ADDRESS) {
     throw new Error('TokenManage config missing');
@@ -163,22 +165,15 @@ export const signTokenPermit = async ({
     throw new Error('Wallet does not support typed data signing');
   }
 
-  const nonceData = encodeFunctionData({
-    abi: TOKEN_MANAGE_ABI,
-    functionName: 'tokenPermitNonce',
-    args: [asset, spender],
-  });
-  const rawNonce = await readModuleView({
-    publicClient,
-    wallet: buyerWallet,
-    logic: tokenManageLogic,
-    data: nonceData,
-  });
-  const nonce = decodeFunctionResult({
-    abi: TOKEN_MANAGE_ABI,
-    functionName: 'tokenPermitNonce',
-    data: rawNonce,
-  }) as bigint;
+  const nonce =
+    nonceOverride ??
+    (await getTokenPermitNonce({
+      buyerWallet,
+      asset,
+      spender,
+      tokenManageLogic,
+      publicClient,
+    }));
 
   const domain = {
     name: 'Moss TokenManage Permit',
@@ -260,5 +255,44 @@ export const signTokenPermit = async ({
   const wrappedSignature =
     normalizedSig.length === 132 ? wrapMossSignature(normalizedSig) : normalizedSig;
 
-  return { signature: wrappedSignature as `0x${string}`, digest: digest as `0x${string}` };
+  return {
+    signature: wrappedSignature as `0x${string}`,
+    digest: digest as `0x${string}`,
+    nonce,
+  };
+};
+
+export const getTokenPermitNonce = async ({
+  buyerWallet,
+  asset,
+  spender,
+  tokenManageLogic,
+  publicClient,
+}: {
+  buyerWallet: Address;
+  asset: Address;
+  spender: Address;
+  tokenManageLogic: Address;
+  publicClient: any;
+}): Promise<bigint> => {
+  if (!publicClient) throw new Error('RPC not initialized');
+  if (!tokenManageLogic || tokenManageLogic === ZERO_ADDRESS) {
+    throw new Error('TokenManage config missing');
+  }
+  const nonceData = encodeFunctionData({
+    abi: TOKEN_MANAGE_ABI,
+    functionName: 'tokenPermitNonce',
+    args: [asset, spender],
+  });
+  const rawNonce = await readModuleView({
+    publicClient,
+    wallet: buyerWallet,
+    logic: tokenManageLogic,
+    data: nonceData,
+  });
+  return decodeFunctionResult({
+    abi: TOKEN_MANAGE_ABI,
+    functionName: 'tokenPermitNonce',
+    data: rawNonce,
+  }) as bigint;
 };

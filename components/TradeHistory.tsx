@@ -31,11 +31,12 @@ interface TradeHistoryProps {
   baseToken: Token;
   quoteToken: Token;
   refreshTrigger?: number;
-  status?: 'open' | 'all' | 'any';
+  status?: string;
   includeExpired?: boolean;
   emptyText?: string;
   showCancel?: boolean;
   onAction?: () => void;
+  mode?: 'orders' | 'trades';
 }
 
 const PEER_DEX_ABI = [
@@ -88,6 +89,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
   emptyText = 'No history',
   showCancel = false,
   onAction,
+  mode = 'orders',
 }) => {
   const { address: account } = useAccount();
   const publicClient = usePublicClient();
@@ -210,20 +212,25 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
       setError(null);
       try {
         const maker = getAddress(account);
-        const baseUrl = new URL(
-          MOSS_CONFIG.OFFCHAIN_API,
-          typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
-        );
-        const buildUrl = (tokenIn: string, tokenOut: string) => {
+        const baseOrigin =
+          typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+        const ordersBaseUrl = new URL(MOSS_CONFIG.OFFCHAIN_API, baseOrigin);
+        const tradesBaseUrl = new URL('/api/peerdex/trades', baseOrigin);
+
+        const buildUrl = (baseUrl: URL, tokenIn: string, tokenOut: string) => {
           const url = new URL(baseUrl.toString());
           if (status) {
             url.searchParams.set('status', status);
           }
-          if (includeExpired) {
+          if (includeExpired && mode === 'orders') {
             url.searchParams.set('includeExpired', '1');
           }
           url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
-          url.searchParams.set('maker', maker);
+          if (mode === 'trades') {
+            url.searchParams.set('participant', maker);
+          } else {
+            url.searchParams.set('maker', maker);
+          }
           if (MOSS_CONFIG.CONTRACTS.peerDex && MOSS_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000') {
             url.searchParams.set('logic', MOSS_CONFIG.CONTRACTS.peerDex);
           }
@@ -234,8 +241,8 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
           return url.toString();
         };
 
-        const fetchSide = async (tokenIn: string, tokenOut: string) => {
-          const res = await fetch(buildUrl(tokenIn, tokenOut), { cache: 'no-store' });
+        const fetchSide = async (baseUrl: URL, tokenIn: string, tokenOut: string) => {
+          const res = await fetch(buildUrl(baseUrl, tokenIn, tokenOut), { cache: 'no-store' });
           const json = await res.json();
           if (!res.ok) {
             throw new Error(json?.error || `HTTP ${res.status}`);
@@ -243,26 +250,99 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
           return Array.isArray(json?.data) ? json.data : [];
         };
 
+        const baseUrl = mode === 'trades' ? tradesBaseUrl : ordersBaseUrl;
         const [sellSide, buySide] = await Promise.all([
-          fetchSide(baseAddr, quoteAddr),
-          fetchSide(quoteAddr, baseAddr),
+          fetchSide(baseUrl, baseAddr, quoteAddr),
+          fetchSide(baseUrl, quoteAddr, baseAddr),
         ]);
 
         const data = [...sellSide, ...buySide];
         const deduped = new Map<string, any>();
-        data.forEach((item: any) => {
-          const id = item.orderHash || item.id;
-          if (id) deduped.set(id, item);
-        });
+        if (mode === 'orders') {
+          data.forEach((item: any) => {
+            const id = item.orderHash || item.id;
+            if (id) deduped.set(id, item);
+          });
+        }
 
         const nowSec = BigInt(Math.floor(Date.now() / 1000));
         const parsed: HistoryItem[] = [];
-        Array.from(deduped.values()).forEach((item: any) => {
+        const source = mode === 'orders' ? Array.from(deduped.values()) : data;
+        source.forEach((item: any) => {
+          if (mode === 'trades') {
+            const tokenIn = String(item.tokenIn || '').toLowerCase();
+            const tokenOut = String(item.tokenOut || '').toLowerCase();
+            const makerWallet = item.maker || item.makerWallet;
+            const fillIn = BigInt(item.fillIn ?? 0);
+            const fillOut = BigInt(item.fillOut ?? 0);
+            const id = item.id || item.tradeId;
+            const statusRaw = String(item.status || 'partial').toLowerCase();
+            if (!id) return;
+
+            if (tokenIn === baseAddr && tokenOut === quoteAddr) {
+              const baseAmt = Number(formatUnits(fillIn, baseDecimals));
+              const quoteAmt = Number(formatUnits(fillOut, quoteDecimals));
+              if (!baseAmt || !quoteAmt) return;
+              parsed.push({
+                id,
+                maker: makerWallet,
+                side: 'sell',
+                price: quoteAmt / baseAmt,
+                amount: baseAmt,
+                total: quoteAmt,
+                status: statusRaw,
+                createdAt: item.createdAt,
+                expiry: item.expiry?.toString?.() ?? item.expiry,
+                isExpired: false,
+                raw: {
+                  makerWallet,
+                  tokenIn: item.tokenIn,
+                  tokenOut: item.tokenOut,
+                  amountIn: item.amountIn?.toString?.() ?? item.amountIn ?? '0',
+                  amountOut: item.amountOut?.toString?.() ?? item.amountOut ?? '0',
+                  expiry: item.expiry?.toString?.() ?? item.expiry ?? '0',
+                  nonce: item.nonce?.toString?.() ?? item.nonce ?? '0',
+                },
+              });
+            }
+            if (tokenIn === quoteAddr && tokenOut === baseAddr) {
+              const baseAmt = Number(formatUnits(fillOut, baseDecimals));
+              const quoteAmt = Number(formatUnits(fillIn, quoteDecimals));
+              if (!baseAmt || !quoteAmt) return;
+              parsed.push({
+                id,
+                maker: makerWallet,
+                side: 'buy',
+                price: quoteAmt / baseAmt,
+                amount: baseAmt,
+                total: quoteAmt,
+                status: statusRaw,
+                createdAt: item.createdAt,
+                expiry: item.expiry?.toString?.() ?? item.expiry,
+                isExpired: false,
+                raw: {
+                  makerWallet,
+                  tokenIn: item.tokenIn,
+                  tokenOut: item.tokenOut,
+                  amountIn: item.amountIn?.toString?.() ?? item.amountIn ?? '0',
+                  amountOut: item.amountOut?.toString?.() ?? item.amountOut ?? '0',
+                  expiry: item.expiry?.toString?.() ?? item.expiry ?? '0',
+                  nonce: item.nonce?.toString?.() ?? item.nonce ?? '0',
+                },
+              });
+            }
+            return;
+          }
+
           const amountIn = BigInt(item.amountIn ?? 0);
           const amountOut = BigInt(item.amountOut ?? 0);
+          const filledIn = BigInt(item.filledIn ?? 0);
+          const filledOut = BigInt(item.filledOut ?? 0);
           const tokenIn = String(item.tokenIn || '').toLowerCase();
           const tokenOut = String(item.tokenOut || '').toLowerCase();
           const makerWallet = item.maker || item.makerWallet;
+          const remainingIn = amountIn > filledIn ? amountIn - filledIn : 0n;
+          const remainingOut = amountOut > filledOut ? amountOut - filledOut : 0n;
           const raw = {
             makerWallet,
             tokenIn: item.tokenIn,
@@ -280,11 +360,14 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
               ? true
               : false;
           const displayStatus = isExpired ? 'expired' : statusRaw;
+          const useRemaining = statusRaw === 'open' || statusRaw === 'partial';
+          const displayAmountIn = useRemaining ? remainingIn : amountIn;
+          const displayAmountOut = useRemaining ? remainingOut : amountOut;
 
           if (!id) return;
           if (tokenIn === baseAddr && tokenOut === quoteAddr) {
-            const baseAmt = Number(formatUnits(amountIn, baseDecimals));
-            const quoteAmt = Number(formatUnits(amountOut, quoteDecimals));
+            const baseAmt = Number(formatUnits(displayAmountIn, baseDecimals));
+            const quoteAmt = Number(formatUnits(displayAmountOut, quoteDecimals));
             if (!baseAmt || !quoteAmt) return;
             parsed.push({
               id,
@@ -301,8 +384,8 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
             });
           }
           if (tokenIn === quoteAddr && tokenOut === baseAddr) {
-            const baseAmt = Number(formatUnits(amountOut, baseDecimals));
-            const quoteAmt = Number(formatUnits(amountIn, quoteDecimals));
+            const baseAmt = Number(formatUnits(displayAmountOut, baseDecimals));
+            const quoteAmt = Number(formatUnits(displayAmountIn, quoteDecimals));
             if (!baseAmt || !quoteAmt) return;
             parsed.push({
               id,
@@ -336,7 +419,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
     };
 
     fetchHistory();
-  }, [account, baseAddr, quoteAddr, baseDecimals, quoteDecimals, refreshTrigger, status, includeExpired, isMounted]);
+  }, [account, baseAddr, quoteAddr, baseDecimals, quoteDecimals, refreshTrigger, status, includeExpired, isMounted, mode]);
 
   const rows = useMemo(() => items.slice(0, 20), [items]);
 

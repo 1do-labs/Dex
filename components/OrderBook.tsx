@@ -142,10 +142,14 @@ const OrderBook: React.FC<OrderBookProps> = ({
         data.forEach((item: any) => {
           const amountIn = BigInt(item.amountIn ?? 0);
           const amountOut = BigInt(item.amountOut ?? 0);
+          const filledIn = BigInt(item.filledIn ?? 0);
+          const filledOut = BigInt(item.filledOut ?? 0);
           const tokenIn = String(item.tokenIn || '').toLowerCase();
           const tokenOut = String(item.tokenOut || '').toLowerCase();
           const makerWallet = item.maker || item.makerWallet;
           const signature = typeof item.signature === 'string' ? item.signature : item.signature?.signature;
+          const remainingIn = amountIn > filledIn ? amountIn - filledIn : 0n;
+          const remainingOut = amountOut > filledOut ? amountOut - filledOut : 0n;
 
           const raw = {
             makerWallet,
@@ -159,8 +163,8 @@ const OrderBook: React.FC<OrderBookProps> = ({
 
           // Ask: Maker Selling Base (tokenIn=Base) for Quote (tokenOut=Quote)
           if (tokenIn === baseAddr && tokenOut === quoteAddr) {
-            const baseAmt = Number(formatUnits(amountIn, baseDecimals)); 
-            const quoteAmt = Number(formatUnits(amountOut, quoteDecimals));
+            const baseAmt = Number(formatUnits(remainingIn, baseDecimals)); 
+            const quoteAmt = Number(formatUnits(remainingOut, quoteDecimals));
             if (baseAmt === 0 || quoteAmt === 0) return;
             const price = quoteAmt / baseAmt; // Quote per Base
             const totalNum = quoteAmt;
@@ -178,8 +182,8 @@ const OrderBook: React.FC<OrderBookProps> = ({
 
           // Bid: Maker Buying Base (tokenIn=Quote) for Base (tokenOut=Base)
           if (tokenIn === quoteAddr && tokenOut === baseAddr) {
-            const baseAmt = Number(formatUnits(amountOut, baseDecimals)); // Maker receives Base
-            const quoteAmt = Number(formatUnits(amountIn, quoteDecimals)); // Maker pays Quote
+            const baseAmt = Number(formatUnits(remainingOut, baseDecimals)); // Maker receives Base
+            const quoteAmt = Number(formatUnits(remainingIn, quoteDecimals)); // Maker pays Quote
             if (baseAmt === 0 || quoteAmt === 0) return;
             const price = quoteAmt / baseAmt; // Quote per Base
             const totalNum = quoteAmt;

@@ -11,6 +11,7 @@ const sepoliaDeployments = {
     PeerDexAppNFT: '0x44ac3D37ed34f9c97cCcE84D1B1Dd53a5DcD16Ed',
     TestUSDC: '0x9d4b951592c31dc042efDC4E1F8aE00718b96fe1',
     TestUSDT: '0xdd7468f993c52fcF43Cef80c9a4e042de4920F2d',
+    TestWETH: ZERO_ADDRESS,
   },
 } as const;
 
@@ -44,6 +45,7 @@ export const MOSS_CONFIG = {
     tokenManage: pick('TOKEN_MANAGE', sepoliaDeployments.contracts.TokenManage),
     usdc: pick('USDC_ADDRESS', sepoliaDeployments.contracts.TestUSDC),
     usdt: pick('USDT_ADDRESS', sepoliaDeployments.contracts.TestUSDT),
+    weth: pick('WETH_ADDRESS', sepoliaDeployments.contracts.TestWETH),
   },
 } as const;
 

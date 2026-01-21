@@ -328,7 +328,11 @@ export async function GET(req: NextRequest) {
       if (!validStatuses.has(statusRaw)) {
         return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
       }
-      filters.status = statusRaw;
+      if (statusRaw === 'open') {
+        filters.status = { in: ['open', 'partial'] };
+      } else {
+        filters.status = statusRaw;
+      }
     }
     if (chainIdRaw) {
       const parsed = Number(chainIdRaw);
@@ -362,7 +366,7 @@ export async function GET(req: NextRequest) {
       filters.logic = getAddress(logicRaw);
     }
 
-    if (filters.status === 'open' && !includeExpired) {
+    if (statusRaw === 'open' && !includeExpired) {
       const nowSec = BigInt(Math.floor(Date.now() / 1000));
       filters.OR = [{ expiry: 0n }, { expiry: { gt: nowSec } }];
     }

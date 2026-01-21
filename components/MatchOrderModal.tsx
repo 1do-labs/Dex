@@ -4,7 +4,7 @@ import { encodeFunctionData, getAddress, parseUnits, erc20Abi } from 'viem';
 import { Order, Token } from '../types';
 import Button from './Button';
 import { MOSS_CONFIG } from '../mossConfig';
-import { signTokenPermit } from '../services/tokenPermit';
+import { getTokenPermitNonce, signTokenPermit } from '../services/tokenPermit';
 
 const PEER_DEX_ABI = [
   {
@@ -80,6 +80,23 @@ const MOSS_ACCOUNT_EXECUTE_ABI = [
       { name: 'target', type: 'address' },
       { name: 'value', type: 'uint256' },
       { name: 'data', type: 'bytes' },
+    ],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'executeBatch',
+    stateMutability: 'payable',
+    inputs: [
+      {
+        name: 'calls',
+        type: 'tuple[]',
+        components: [
+          { name: 'target', type: 'address' },
+          { name: 'value', type: 'uint256' },
+          { name: 'data', type: 'bytes' },
+        ],
+      },
     ],
     outputs: [],
   },
@@ -163,141 +180,204 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
     try {
       if (!account) throw new Error('Connect wallet first');
       
-      // Currently only supporting Single Order Fill correctly for simplicity
-      // (Batch filling logic would require `batchFillOrders` or loop)
-      const targetOrder = orders[0];
-      if (!targetOrder.raw) {
-          throw new Error('Invalid order data (missing raw)');
-      }
-
-      // Normalize order struct + signature for contract call
-      const signature = typeof targetOrder.signature === 'string'
-        ? targetOrder.signature
-        : (targetOrder as any).signature?.signature;
-      if (!signature) {
-        throw new Error('Order missing signature');
-      }
-
-      const normalizedOrder = {
-        makerWallet: getAddress(targetOrder.raw.makerWallet),
-        tokenIn: getAddress(targetOrder.raw.tokenIn),
-        tokenOut: getAddress(targetOrder.raw.tokenOut),
-        amountIn: BigInt(targetOrder.raw.amountIn),
-        amountOut: BigInt(targetOrder.raw.amountOut),
-        expiry: BigInt(targetOrder.raw.expiry),
-        nonce: BigInt(targetOrder.raw.nonce),
-      };
-
-      // Calculate fill amount in maker's tokenIn units
-      // Ask: tokenIn = base. Bid: tokenIn = quote.
-      const decimalsIn = normalizedOrder.tokenIn.toLowerCase() === (baseToken.address || '').toLowerCase()
-        ? await getDecimals(baseToken)
-        : await getDecimals(quoteToken);
-      const decimalsOut = normalizedOrder.tokenOut.toLowerCase() === (baseToken.address || '').toLowerCase()
-        ? await getDecimals(baseToken)
-        : await getDecimals(quoteToken);
-
-      const desiredTokenInAmount = targetOrder.type === 'ask'
-        ? fillAmount
-        : currentCost.toFixed(6);
-      const contractFillAmount = parseUnits(desiredTokenInAmount, decimalsIn);
-
-      if (contractFillAmount === 0n) throw new Error('Fill amount too small');
-      if (contractFillAmount > normalizedOrder.amountIn) {
-        throw new Error('Fill amount exceeds order size');
-      }
-
-      // tokenOut we must pay to maker
-      const expectedOut = (normalizedOrder.amountOut * contractFillAmount) / normalizedOrder.amountIn;
-
-      if (!MOSS_CONFIG.CONTRACTS.peerDex || MOSS_CONFIG.CONTRACTS.peerDex === '0x0000000000000000000000000000000000000000') {
-        throw new Error('PeerDex configuration missing');
-      }
-
       const buyerWallet = getAddress(account);
       const ownerProvider = (window as any).ethereum;
       if (!ownerProvider) throw new Error('No wallet found');
       if (!publicClient) throw new Error('RPC not initialized');
 
       const permitDeadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
-      const { signature: permitSignature } = await signTokenPermit({
-        buyerWallet,
-        asset: normalizedOrder.tokenOut,
-        spender: normalizedOrder.makerWallet,
-        value: expectedOut,
-        deadline: permitDeadline,
-        chainId: MOSS_CONFIG.CHAIN_ID,
-        tokenManageLogic: MOSS_CONFIG.CONTRACTS.tokenManage,
-        publicClient,
-        ownerProvider,
-      });
+      const fillTarget = parseFloat(fillAmount) || 0;
+      if (!fillTarget) throw new Error('Fill amount too small');
 
-      const fillData = encodeFunctionData({
-        abi: PEER_DEX_ABI,
-        functionName: 'fillSignedOrderAsBuyer',
-        args: [
-          {
-            order: normalizedOrder,
-            amountIn: contractFillAmount,
+      const canBatch =
+        orders.length > 1 &&
+        orders.every((order) => {
+          if (!order.raw) return false;
+          return getAddress(order.raw.makerWallet).toLowerCase() !== buyerWallet.toLowerCase();
+        });
+      const nonceCache = new Map<string, bigint>();
+      const getNextPermitNonce = async (asset: string, spender: string) => {
+        const key = `${asset.toLowerCase()}:${spender.toLowerCase()}`;
+        if (!nonceCache.has(key)) {
+          const startNonce = await getTokenPermitNonce({
             buyerWallet,
-            recipient: buyerWallet,
-          },
-          {
-            asset: normalizedOrder.tokenOut,
-            spender: normalizedOrder.makerWallet,
-            value: expectedOut,
-            deadline: permitDeadline,
-            signature: permitSignature,
-          },
-          signature as `0x${string}`,
-        ],
-      });
-      const runLogicCalldata = encodeFunctionData({
-        abi: RUN_LOGIC_ABI,
-        functionName: 'runLogic',
-        args: [MOSS_CONFIG.CONTRACTS.peerDex, fillData],
-      });
-      const sameWallet = buyerWallet.toLowerCase() === normalizedOrder.makerWallet.toLowerCase();
-      const tx = sameWallet
-        ? await writeContractAsync({
-            address: buyerWallet,
-            abi: RUN_LOGIC_ABI,
-            functionName: 'runLogic',
-            args: [MOSS_CONFIG.CONTRACTS.peerDex, fillData],
-          })
-        : await writeContractAsync({
-            address: buyerWallet,
-            abi: MOSS_ACCOUNT_EXECUTE_ABI,
-            functionName: 'execute',
-            args: [normalizedOrder.makerWallet, 0n, runLogicCalldata],
+            asset: getAddress(asset),
+            spender: getAddress(spender),
+            tokenManageLogic: MOSS_CONFIG.CONTRACTS.tokenManage,
+            publicClient,
           });
+          nonceCache.set(key, startNonce);
+        }
+        const next = nonceCache.get(key) || 0n;
+        nonceCache.set(key, next + 1n);
+        return next;
+      };
 
-      if (publicClient) {
-        try {
-          const receipt = await publicClient.waitForTransactionReceipt({
-            hash: tx as `0x${string}`,
+      const batchCalls: { target: `0x${string}`; value: bigint; data: `0x${string}` }[] = [];
+      const txHashes: `0x${string}`[] = [];
+      let remainingBase = fillTarget;
+      for (const order of orders) {
+        if (remainingBase <= 0) break;
+        if (!order.raw) {
+          throw new Error('Invalid order data (missing raw)');
+        }
+
+        const signature = typeof order.signature === 'string'
+          ? order.signature
+          : (order as any).signature?.signature;
+        if (!signature) {
+          throw new Error('Order missing signature');
+        }
+
+        const normalizedOrder = {
+          makerWallet: getAddress(order.raw.makerWallet),
+          tokenIn: getAddress(order.raw.tokenIn),
+          tokenOut: getAddress(order.raw.tokenOut),
+          amountIn: BigInt(order.raw.amountIn),
+          amountOut: BigInt(order.raw.amountOut),
+          expiry: BigInt(order.raw.expiry),
+          nonce: BigInt(order.raw.nonce),
+        };
+
+        const fillBase = Math.min(remainingBase, order.amount);
+        if (fillBase <= 0) continue;
+        remainingBase = Math.max(0, remainingBase - fillBase);
+        if (!order.amount) continue;
+
+        const decimalsIn = normalizedOrder.tokenIn.toLowerCase() === (baseToken.address || '').toLowerCase()
+          ? await getDecimals(baseToken)
+          : await getDecimals(quoteToken);
+        const decimalsOut = normalizedOrder.tokenOut.toLowerCase() === (baseToken.address || '').toLowerCase()
+          ? await getDecimals(baseToken)
+          : await getDecimals(quoteToken);
+
+        const desiredTokenInAmount = order.type === 'ask'
+          ? fillBase.toFixed(6)
+          : (order.total * (fillBase / order.amount)).toFixed(6);
+        const contractFillAmount = parseUnits(desiredTokenInAmount, decimalsIn);
+
+        if (contractFillAmount === 0n) continue;
+        if (contractFillAmount > normalizedOrder.amountIn) {
+          throw new Error('Fill amount exceeds order size');
+        }
+
+        const expectedOut = (normalizedOrder.amountOut * contractFillAmount) / normalizedOrder.amountIn;
+
+        if (!MOSS_CONFIG.CONTRACTS.peerDex || MOSS_CONFIG.CONTRACTS.peerDex === '0x0000000000000000000000000000000000000000') {
+          throw new Error('PeerDex configuration missing');
+        }
+
+        const permitNonce = await getNextPermitNonce(normalizedOrder.tokenOut, normalizedOrder.makerWallet);
+        const { signature: permitSignature } = await signTokenPermit({
+          buyerWallet,
+          asset: normalizedOrder.tokenOut,
+          spender: normalizedOrder.makerWallet,
+          value: expectedOut,
+          nonceOverride: permitNonce,
+          deadline: permitDeadline,
+          chainId: MOSS_CONFIG.CHAIN_ID,
+          tokenManageLogic: MOSS_CONFIG.CONTRACTS.tokenManage,
+          publicClient,
+          ownerProvider,
+        });
+
+        const fillData = encodeFunctionData({
+          abi: PEER_DEX_ABI,
+          functionName: 'fillSignedOrderAsBuyer',
+          args: [
+            {
+              order: normalizedOrder,
+              amountIn: contractFillAmount,
+              buyerWallet,
+              recipient: buyerWallet,
+            },
+            {
+              asset: normalizedOrder.tokenOut,
+              spender: normalizedOrder.makerWallet,
+              value: expectedOut,
+              deadline: permitDeadline,
+              signature: permitSignature,
+            },
+            signature as `0x${string}`,
+          ],
+        });
+        const runLogicCalldata = encodeFunctionData({
+          abi: RUN_LOGIC_ABI,
+          functionName: 'runLogic',
+          args: [MOSS_CONFIG.CONTRACTS.peerDex, fillData],
+        });
+        if (canBatch) {
+          batchCalls.push({
+            target: normalizedOrder.makerWallet as `0x${string}`,
+            value: 0n,
+            data: runLogicCalldata,
           });
-          setStatus({ type: 'success', text: 'Fill succeeded' });
-          try {
-            if (typeof window !== 'undefined') {
-              const url = new URL('/api/peerdex/sync', window.location.origin);
-              url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
-              url.searchParams.set('fromBlock', receipt.blockNumber.toString());
-              url.searchParams.set('maxBlocks', '10');
-              await fetch(url.toString(), { cache: 'no-store' });
-            }
-          } catch {
-            // ignore sync errors
-          }
-        } catch {
-          // fall through
+        } else {
+          const sameWallet = buyerWallet.toLowerCase() === normalizedOrder.makerWallet.toLowerCase();
+          const tx = sameWallet
+            ? await writeContractAsync({
+                address: buyerWallet,
+                abi: RUN_LOGIC_ABI,
+                functionName: 'runLogic',
+                args: [MOSS_CONFIG.CONTRACTS.peerDex, fillData],
+              })
+            : await writeContractAsync({
+                address: buyerWallet,
+                abi: MOSS_ACCOUNT_EXECUTE_ABI,
+                functionName: 'execute',
+                args: [normalizedOrder.makerWallet, 0n, runLogicCalldata],
+              });
+
+          txHashes.push(tx as `0x${string}`);
         }
       }
+
+      if (canBatch) {
+        if (!batchCalls.length) throw new Error('No valid orders to fill');
+        const tx = await writeContractAsync({
+          address: buyerWallet,
+          abi: MOSS_ACCOUNT_EXECUTE_ABI,
+          functionName: 'executeBatch',
+          args: [batchCalls],
+        });
+        txHashes.push(tx as `0x${string}`);
+      } else if (!txHashes.length) {
+        throw new Error('No valid orders to fill');
+      }
+
+      onConfirm();
       if (onOrderPlaced) {
         onOrderPlaced();
-        setTimeout(() => onOrderPlaced(), 4000);
       }
-      onConfirm();
+
+      if (publicClient) {
+        void (async () => {
+          for (const hash of txHashes) {
+            try {
+              const receipt = await publicClient.waitForTransactionReceipt({ hash });
+              try {
+                if (typeof window !== 'undefined') {
+                  const url = new URL('/api/peerdex/sync', window.location.origin);
+                  url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
+                  url.searchParams.set('fromBlock', receipt.blockNumber.toString());
+                  url.searchParams.set('maxBlocks', '10');
+                  await fetch(url.toString(), { cache: 'no-store' });
+                }
+              } catch {
+                // ignore sync errors
+              }
+              if (onOrderPlaced) {
+                onOrderPlaced();
+                setTimeout(() => onOrderPlaced(), 4000);
+              }
+            } catch (error) {
+              console.error(error);
+            }
+          }
+        })();
+      } else if (onOrderPlaced) {
+        onOrderPlaced();
+      }
 
     } catch (err: any) {
       console.error(err);

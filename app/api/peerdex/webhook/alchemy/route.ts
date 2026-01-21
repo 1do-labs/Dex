@@ -75,6 +75,30 @@ const normalizeAlchemySignature = (signature: string | null) => {
   return raw.startsWith('0x') ? raw.slice(2).toLowerCase() : raw.toLowerCase();
 };
 
+const normalizeLogIndex = (value: unknown): string | null => {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'bigint') return value.toString();
+  if (typeof value === 'string') {
+    if (!value) return null;
+    try {
+      return value.startsWith('0x') ? BigInt(value).toString() : value;
+    } catch {
+      return value;
+    }
+  }
+  return null;
+};
+
+const buildLogSuffix = (log: { logIndex?: unknown; data?: string; topics?: string[] }) => {
+  const index = normalizeLogIndex(log.logIndex);
+  if (index !== null) return index;
+  const hashSource = JSON.stringify({
+    data: log.data || '',
+    topics: log.topics || [],
+  });
+  return crypto.createHash('sha256').update(hashSource, 'utf8').digest('hex').slice(0, 16);
+};
+
 const verifyAlchemySignature = (
   rawBody: string,
   signature: string | null,
@@ -197,8 +221,7 @@ export async function POST(req: NextRequest) {
         const status = remainingIn === 0n ? 'filled' : 'partial';
 
         const txHash = log.transactionHash || args.orderHash;
-        const logIndex = log.logIndex ?? 0;
-        const tradeId = `${txHash}-${logIndex}`;
+        const tradeId = `${txHash}-${buildLogSuffix(log)}`;
 
         await prisma.$transaction([
           prisma.order.update({
@@ -247,8 +270,7 @@ export async function POST(req: NextRequest) {
 
         const nextStatus = order.status === 'filled' ? order.status : 'cancelled';
         const txHash = log.transactionHash || args.orderHash;
-        const logIndex = log.logIndex ?? 0;
-        const cancelId = `${txHash}-${logIndex}`;
+        const cancelId = `${txHash}-${buildLogSuffix(log)}`;
 
         await prisma.$transaction([
           prisma.order.update({

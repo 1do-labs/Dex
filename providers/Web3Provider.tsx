@@ -13,8 +13,8 @@ export default function Web3Provider({ children }: { children: ReactNode }) {
   const theme = useMemo(
     () =>
       lightTheme({
-        accentColor: '#2d1b69',
-        accentColorForeground: '#ffffff',
+        accentColor: '#00f0ff',
+        accentColorForeground: '#0b1224',
       }),
     [],
   );

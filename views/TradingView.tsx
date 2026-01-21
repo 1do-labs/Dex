@@ -55,6 +55,13 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
     setSelectedOrders([]); 
   }, [activeMarket.price]);
 
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setOrderBookRefresh((c) => c + 1);
+    }, 6000);
+    return () => clearInterval(interval);
+  }, []);
+
   const handleOrderClick = (order: Order) => {
     setSelectedOrders(prev => {
       const exists = prev.find(o => o.id === order.id);
@@ -239,6 +246,7 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
                   emptyText="No open orders"
                   showCancel
                   onAction={() => setOrderBookRefresh(c => c + 1)}
+                  mode="orders"
                 />
               ) : (
                 <TradeHistory
@@ -248,6 +256,7 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
                   refreshTrigger={orderBookRefresh}
                   status="all"
                   includeExpired={true}
+                  mode="trades"
                 />
               )}
            </div>

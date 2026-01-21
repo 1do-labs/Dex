@@ -1,7 +1,18 @@
 import { Token, Order, ChartDataPoint, Market } from './types';
 import { MOSS_CONFIG } from './mossConfig';
 
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+
 export const TOKENS: Token[] = [
+  {
+    symbol: 'ETH',
+    name: 'Ethereum',
+    address: MOSS_CONFIG.CONTRACTS.weth !== ZERO_ADDRESS ? MOSS_CONFIG.CONTRACTS.weth : undefined,
+    decimals: 18,
+    color: 'bg-purple-500',
+    textColor: 'text-purple-100',
+    icon: 'https://cryptologos.cc/logos/ethereum-eth-logo.png?v=035',
+  },
   {
     symbol: 'USDC',
     name: 'USD Coin',
@@ -23,6 +34,8 @@ export const TOKENS: Token[] = [
 ];
 
 export const POPULAR_PAIRS = [
+  { base: 'ETH', quote: 'USDC' },
+  { base: 'ETH', quote: 'USDT' },
   { base: 'USDC', quote: 'USDT' },
   { base: 'USDT', quote: 'USDC' },
 ];
