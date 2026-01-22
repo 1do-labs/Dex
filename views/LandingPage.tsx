@@ -23,7 +23,7 @@ const LandingPage: React.FC = () => {
             Stack your orders like blocks and trade peer-to-peer with zero middle-men.
           </p>
           <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
-            <Link href="/trade/ETH-USDC" className="w-full sm:w-auto">
+            <Link href="/trade/WETH-USDC" className="w-full sm:w-auto">
               <Button
                 size="lg"
                 variant="primary"
@@ -75,7 +75,7 @@ const LandingPage: React.FC = () => {
             <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tight">Trending Markets</h2>
             <p className="text-indigo-400 font-bold text-xs md:text-sm">Start trading with our most popular block sets</p>
           </div>
-          <Link href="/trade/ETH-USDC" className="text-peer-cyan font-black text-sm hover:underline">View All Markets →</Link>
+          <Link href="/trade/WETH-USDC" className="text-peer-cyan font-black text-sm hover:underline">View All Markets →</Link>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">

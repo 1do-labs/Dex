@@ -5,8 +5,8 @@ const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
 export const TOKENS: Token[] = [
   {
-    symbol: 'ETH',
-    name: 'Ethereum',
+    symbol: 'WETH',
+    name: 'Wrapped Ether',
     address: MOSS_CONFIG.CONTRACTS.weth !== ZERO_ADDRESS ? MOSS_CONFIG.CONTRACTS.weth : undefined,
     decimals: 18,
     color: 'bg-purple-500',
@@ -34,8 +34,8 @@ export const TOKENS: Token[] = [
 ];
 
 export const POPULAR_PAIRS = [
-  { base: 'ETH', quote: 'USDC' },
-  { base: 'ETH', quote: 'USDT' },
+  { base: 'WETH', quote: 'USDC' },
+  { base: 'WETH', quote: 'USDT' },
   { base: 'USDC', quote: 'USDT' },
   { base: 'USDT', quote: 'USDC' },
 ];
@@ -58,7 +58,7 @@ export const resolvePair = (t1: Token, t2: Token) => {
   if (t1.symbol === 'USDC') return { base: t2, quote: t1, inverted: true };
   if (t2.symbol === 'USDC') return { base: t1, quote: t2, inverted: false };
 
-  // If t1 is ETH and t2 is BTC. BTC/ETH or ETH/BTC? Usually ETH/BTC. 
+  // If t1 is WETH and t2 is BTC. BTC/WETH or WETH/BTC? Usually WETH/BTC. 
   // Let's just default to logic: 
   return { base: t1, quote: t2, inverted: false };
 };

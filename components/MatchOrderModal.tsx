@@ -174,6 +174,12 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
     }
   };
 
+  const formatAmount = (value: number, decimals: number) => {
+    if (!Number.isFinite(value)) return '0';
+    const precision = Math.min(Math.max(decimals, 0), 18);
+    return value.toFixed(precision);
+  };
+
   const handleMatch = async () => {
     setIsProcessing(true);
     setStatus(null);
@@ -251,10 +257,11 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
           ? await getDecimals(baseToken)
           : await getDecimals(quoteToken);
 
-        const desiredTokenInAmount = order.type === 'ask'
-          ? fillBase.toFixed(6)
-          : (order.total * (fillBase / order.amount)).toFixed(6);
-        const contractFillAmount = parseUnits(desiredTokenInAmount, decimalsIn);
+        const baseDecimals = order.type === 'ask' ? decimalsIn : decimalsOut;
+        const fillBaseUnits = parseUnits(formatAmount(fillBase, baseDecimals), baseDecimals);
+        const contractFillAmount = order.type === 'ask'
+          ? fillBaseUnits
+          : (normalizedOrder.amountIn * fillBaseUnits) / normalizedOrder.amountOut;
 
         if (contractFillAmount === 0n) continue;
         if (contractFillAmount > normalizedOrder.amountIn) {
@@ -346,9 +353,6 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
       }
 
       onConfirm();
-      if (onOrderPlaced) {
-        onOrderPlaced();
-      }
 
       if (publicClient) {
         void (async () => {
@@ -368,7 +372,6 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
               }
               if (onOrderPlaced) {
                 onOrderPlaced();
-                setTimeout(() => onOrderPlaced(), 4000);
               }
             } catch (error) {
               console.error(error);

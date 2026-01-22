@@ -103,9 +103,9 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   });
 
   const formattedPayBalance = useMemo(() => {
-    if (!payBalance?.value) return null;
+    if (!payBalance) return null;
     const decimals = payBalance.decimals ?? payToken.decimals ?? 18;
-    return Number.parseFloat(formatUnits(payBalance.value, decimals)).toFixed(4);
+    return Number.parseFloat(formatUnits(payBalance.value ?? 0n, decimals)).toFixed(4);
   }, [payBalance, payToken.decimals]);
 
   const estimatedReceive = useMemo(() => {
@@ -294,6 +294,13 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       const decimalsIn = await getDecimals(payToken);
       const decimalsOut = await getDecimals(receiveToken);
       const amountIn = parseUnits(amountInStr, decimalsIn);
+      if (payBalance?.value !== undefined && payBalance?.value !== null) {
+        const balanceValue = BigInt(payBalance.value ?? 0n);
+        if (amountIn > balanceValue) {
+          setStatus({ type: 'error', text: `Insufficient ${payToken.symbol} balance` });
+          return;
+        }
+      }
       const amountOut = parseUnits(estimatedReceive || '0', decimalsOut);
       const nowSec = Math.floor(Date.now() / 1000);
       const expiry =

@@ -7,7 +7,7 @@ import OrderBook from '../components/OrderBook';
 import PriceChart from '../components/PriceChart';
 import MatchOrderModal from '../components/MatchOrderModal';
 import TradeHistory from '../components/TradeHistory';
-import { TOKENS, POPULAR_PAIRS, generateMockMarket } from '../constants';
+import { TOKENS, generateMockMarket } from '../constants';
 import { Order, Token } from '../types';
 import Button from '../components/Button';
 
@@ -21,8 +21,11 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
   // Parse Market ID
   const { baseToken, quoteToken } = useMemo(() => {
     const [b, q] = marketId.split('-');
-    const base = TOKENS.find(t => t.symbol === b) || TOKENS[0];
-    const quote = TOKENS.find(t => t.symbol === q) || TOKENS[1];
+    const normalizeSymbol = (symbol: string) => (symbol === 'ETH' ? 'WETH' : symbol);
+    const baseSymbol = normalizeSymbol(b || '');
+    const quoteSymbol = normalizeSymbol(q || '');
+    const base = TOKENS.find(t => t.symbol === baseSymbol) || TOKENS[0];
+    const quote = TOKENS.find(t => t.symbol === quoteSymbol) || TOKENS[1];
     return { baseToken: base, quoteToken: quote };
   }, [marketId]);
 
@@ -38,7 +41,7 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
   const [tradePrice, setTradePrice] = useState<string>('');
   const [tradeAmount, setTradeAmount] = useState<string>('');
   const [orderBookRefresh, setOrderBookRefresh] = useState(0);
-  const [tradeTab, setTradeTab] = useState<'open' | 'history'>('open');
+  const [tradeTab, setTradeTab] = useState<'open' | 'orders' | 'trades'>('open');
 
   // Selected Orders
   const [selectedOrders, setSelectedOrders] = useState<Order[]>([]);
@@ -54,13 +57,6 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
     setTradeAmount('');
     setSelectedOrders([]); 
   }, [activeMarket.price]);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setOrderBookRefresh((c) => c + 1);
-    }, 6000);
-    return () => clearInterval(interval);
-  }, []);
 
   const handleOrderClick = (order: Order) => {
     setSelectedOrders(prev => {
@@ -151,7 +147,10 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
 
          <div className="w-full md:w-auto overflow-x-auto no-scrollbar py-2">
              <div className="flex gap-2">
-               {POPULAR_PAIRS.map((pair) => {
+               {[
+                 { base: baseToken.symbol, quote: quoteToken.symbol },
+                 { base: quoteToken.symbol, quote: baseToken.symbol },
+               ].map((pair) => {
                  const isActive = baseToken.symbol === pair.base && quoteToken.symbol === pair.quote;
                  return (
                    <button
@@ -229,10 +228,16 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
                     Open Orders
                   </button>
                   <button
-                    onClick={() => setTradeTab('history')}
-                    className={`px-6 py-3 text-xs font-black transition-colors ${tradeTab === 'history' ? 'text-peer-cyan bg-indigo-800/30' : 'text-indigo-400 hover:text-white'}`}
+                    onClick={() => setTradeTab('orders')}
+                    className={`px-6 py-3 text-xs font-black border-r-4 border-indigo-800 transition-colors ${tradeTab === 'orders' ? 'text-peer-cyan bg-indigo-800/30' : 'text-indigo-400 hover:text-white'}`}
                   >
-                    My History
+                    My Orders
+                  </button>
+                  <button
+                    onClick={() => setTradeTab('trades')}
+                    className={`px-6 py-3 text-xs font-black transition-colors ${tradeTab === 'trades' ? 'text-peer-cyan bg-indigo-800/30' : 'text-indigo-400 hover:text-white'}`}
+                  >
+                    Trades
                   </button>
               </div>
               {tradeTab === 'open' ? (
@@ -246,6 +251,17 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
                   emptyText="No open orders"
                   showCancel
                   onAction={() => setOrderBookRefresh(c => c + 1)}
+                  mode="orders"
+                />
+              ) : tradeTab === 'orders' ? (
+                <TradeHistory
+                  market={activeMarket}
+                  baseToken={baseToken}
+                  quoteToken={quoteToken}
+                  refreshTrigger={orderBookRefresh}
+                  status="all"
+                  includeExpired={true}
+                  emptyText="No orders yet"
                   mode="orders"
                 />
               ) : (

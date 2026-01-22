@@ -8,9 +8,14 @@ type HistoryItem = {
   id: string;
   maker?: string;
   side: 'buy' | 'sell';
+  role?: 'maker' | 'taker';
   price: number;
   amount: number;
   total: number;
+  filledAmount?: number;
+  originalAmount?: number;
+  filledTotal?: number;
+  originalTotal?: number;
   status: string;
   createdAt?: string;
   expiry?: string;
@@ -121,6 +126,12 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
     if (normalized === 'expired') return 'text-peer-pink';
     if (normalized === 'cancelled') return 'text-indigo-400';
     return 'text-indigo-300';
+  };
+
+  const getRoleBadgeClass = (role?: HistoryItem['role']) => {
+    if (role === 'maker') return 'border-cyan-600 bg-cyan-950 text-cyan-200';
+    if (role === 'taker') return 'border-peer-pink bg-peer-pink/10 text-peer-pink';
+    return 'border-indigo-700 bg-indigo-900 text-indigo-300';
   };
 
   const refreshItems = () => {
@@ -273,20 +284,30 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
             const tokenIn = String(item.tokenIn || '').toLowerCase();
             const tokenOut = String(item.tokenOut || '').toLowerCase();
             const makerWallet = item.maker || item.makerWallet;
+            const fillerWallet = item.filler;
             const fillIn = BigInt(item.fillIn ?? 0);
             const fillOut = BigInt(item.fillOut ?? 0);
             const id = item.id || item.tradeId;
             const statusRaw = String(item.status || 'partial').toLowerCase();
+            const makerLower = makerWallet ? makerWallet.toLowerCase() : '';
+            const fillerLower = fillerWallet ? String(fillerWallet).toLowerCase() : '';
+            const accountLower = maker.toLowerCase();
+            const isMaker = makerLower && makerLower === accountLower;
+            const isTaker = fillerLower && fillerLower === accountLower;
+            const role = isMaker ? 'maker' : isTaker ? 'taker' : undefined;
             if (!id) return;
 
             if (tokenIn === baseAddr && tokenOut === quoteAddr) {
               const baseAmt = Number(formatUnits(fillIn, baseDecimals));
               const quoteAmt = Number(formatUnits(fillOut, quoteDecimals));
               if (!baseAmt || !quoteAmt) return;
+              const orderSide: HistoryItem['side'] = 'sell';
+              const mySide: HistoryItem['side'] = role === 'taker' ? 'buy' : orderSide;
               parsed.push({
                 id,
                 maker: makerWallet,
-                side: 'sell',
+                side: mySide,
+                role,
                 price: quoteAmt / baseAmt,
                 amount: baseAmt,
                 total: quoteAmt,
@@ -309,10 +330,13 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
               const baseAmt = Number(formatUnits(fillOut, baseDecimals));
               const quoteAmt = Number(formatUnits(fillIn, quoteDecimals));
               if (!baseAmt || !quoteAmt) return;
+              const orderSide: HistoryItem['side'] = 'buy';
+              const mySide: HistoryItem['side'] = role === 'taker' ? 'sell' : orderSide;
               parsed.push({
                 id,
                 maker: makerWallet,
-                side: 'buy',
+                side: mySide,
+                role,
                 price: quoteAmt / baseAmt,
                 amount: baseAmt,
                 total: quoteAmt,
@@ -366,8 +390,14 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
 
           if (!id) return;
           if (tokenIn === baseAddr && tokenOut === quoteAddr) {
-            const baseAmt = Number(formatUnits(displayAmountIn, baseDecimals));
-            const quoteAmt = Number(formatUnits(displayAmountOut, quoteDecimals));
+            const baseOriginal = Number(formatUnits(amountIn, baseDecimals));
+            const quoteOriginal = Number(formatUnits(amountOut, quoteDecimals));
+            const baseFilled = Number(formatUnits(filledIn, baseDecimals));
+            const quoteFilled = Number(formatUnits(filledOut, quoteDecimals));
+            const baseRemaining = Number(formatUnits(remainingIn, baseDecimals));
+            const quoteRemaining = Number(formatUnits(remainingOut, quoteDecimals));
+            const baseAmt = useRemaining ? baseRemaining : baseOriginal;
+            const quoteAmt = useRemaining ? quoteRemaining : quoteOriginal;
             if (!baseAmt || !quoteAmt) return;
             parsed.push({
               id,
@@ -376,6 +406,10 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
               price: quoteAmt / baseAmt,
               amount: baseAmt,
               total: quoteAmt,
+              filledAmount: baseFilled,
+              originalAmount: baseOriginal,
+              filledTotal: quoteFilled,
+              originalTotal: quoteOriginal,
               status: displayStatus,
               createdAt: item.createdAt || item.updatedAt || item.lastSeen,
               expiry: item.expiry?.toString?.() ?? item.expiry,
@@ -384,8 +418,14 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
             });
           }
           if (tokenIn === quoteAddr && tokenOut === baseAddr) {
-            const baseAmt = Number(formatUnits(displayAmountOut, baseDecimals));
-            const quoteAmt = Number(formatUnits(displayAmountIn, quoteDecimals));
+            const baseOriginal = Number(formatUnits(amountOut, baseDecimals));
+            const quoteOriginal = Number(formatUnits(amountIn, quoteDecimals));
+            const baseFilled = Number(formatUnits(filledOut, baseDecimals));
+            const quoteFilled = Number(formatUnits(filledIn, quoteDecimals));
+            const baseRemaining = Number(formatUnits(remainingOut, baseDecimals));
+            const quoteRemaining = Number(formatUnits(remainingIn, quoteDecimals));
+            const baseAmt = useRemaining ? baseRemaining : baseOriginal;
+            const quoteAmt = useRemaining ? quoteRemaining : quoteOriginal;
             if (!baseAmt || !quoteAmt) return;
             parsed.push({
               id,
@@ -394,6 +434,10 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
               price: quoteAmt / baseAmt,
               amount: baseAmt,
               total: quoteAmt,
+              filledAmount: baseFilled,
+              originalAmount: baseOriginal,
+              filledTotal: quoteFilled,
+              originalTotal: quoteOriginal,
               status: displayStatus,
               createdAt: item.createdAt || item.updatedAt || item.lastSeen,
               expiry: item.expiry?.toString?.() ?? item.expiry,
@@ -475,7 +519,21 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
                   {row.total.toFixed(4)}
                 </span>
                 <span className="w-[20%] text-right text-indigo-400 flex flex-col items-end gap-1">
-                  <span className={`font-bold ${getStatusClass(row.status)}`}>{row.status}</span>
+                  <div className="flex items-center gap-1">
+                    <span className={`font-bold ${getStatusClass(row.status)}`}>{row.status}</span>
+                    {mode === 'trades' && row.role && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded border text-[9px] font-black uppercase tracking-widest ${getRoleBadgeClass(row.role)}`}
+                      >
+                        {row.role}
+                      </span>
+                    )}
+                  </div>
+                  {mode === 'orders' && row.originalAmount !== undefined && row.filledAmount !== undefined && (
+                    <span className="text-[10px] text-indigo-500">
+                      Filled {row.filledAmount.toFixed(4)} / {row.originalAmount.toFixed(4)}
+                    </span>
+                  )}
                   <span className="text-[10px] text-indigo-500">{formatTime(row.createdAt)}</span>
                   {canCancel && (
                     <button
