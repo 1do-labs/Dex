@@ -14,7 +14,7 @@ const Footer: React.FC = () => {
          <a href="#" className="hover:text-peer-cyan transition-colors">Github</a>
       </div>
       <div className="text-indigo-500 text-xs font-bold">
-         © 2025 PEERDEX. Build with Blocks.
+         © 2026 PEERDEX. STACK YOUR ORDERS.
       </div>
     </footer>
   );

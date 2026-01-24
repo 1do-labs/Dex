@@ -60,15 +60,15 @@ const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, market, isSelecte
 
         {/* Content */}
         <div className={`relative z-10 w-[35%] text-left flex items-center gap-1 ${isSelected ? 'pl-8 font-black' : 'pl-3 font-bold'}`}>
-          <span className="font-mono text-xs tracking-tight">{order.price.toFixed(4)}</span>
+          <span className="font-mono text-xs tracking-tight">{order.price.toFixed(5)}</span>
         </div>
         
         <div className="relative z-10 w-[30%] text-right font-mono text-xs opacity-90 font-bold">
-          {order.amount.toFixed(2)}
+          {order.amount.toFixed(5)}
         </div>
 
         <div className={`relative z-10 w-[35%] text-right font-mono text-xs ${isSelected ? 'font-black' : 'font-bold opacity-80'}`}>
-           {order.total.toFixed(2)}
+           {order.total.toFixed(5)}
         </div>
       </div>
     </div>
@@ -317,7 +317,7 @@ const OrderBook: React.FC<OrderBookProps> = ({
 
             {/* SPREAD / MID PRICE */}
             <div className="sticky my-2 py-2 border-y-2 border-indigo-800 bg-indigo-900 z-10 flex justify-between px-4 items-center shadow-lg rounded-lg shrink-0">
-                <span className={`font-black font-mono text-lg ${market.change >= 0 ? 'text-peer-lime' : 'text-peer-pink'}`}>{market.price.toFixed(4)}</span>
+                <span className={`font-black font-mono text-lg ${market.change >= 0 ? 'text-peer-lime' : 'text-peer-pink'}`}>{market.price.toFixed(5)}</span>
                 <span className="text-indigo-400 text-xs font-bold">Spread: 0.1%</span>
             </div>
 

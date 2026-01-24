@@ -12,15 +12,15 @@ const LandingPage: React.FC = () => {
       <section className="flex flex-col lg:flex-row items-center gap-10 md:gap-16">
         <div className="flex-1 text-center lg:text-left space-y-6 md:space-y-8 order-2 lg:order-1">
           <div className="inline-block px-4 py-1.5 bg-indigo-900/50 border-2 border-indigo-700 rounded-full text-peer-cyan font-black text-xs md:text-sm uppercase tracking-widest animate-fade-in">
-             ✨ The Next-Gen Orderbook DEX
+             ✨ CEX Speed, Self-Custody
           </div>
           <h1 className="text-4xl sm:text-6xl md:text-8xl font-black leading-tight tracking-tighter text-white drop-shadow-2xl">
-            TRADE WITH <br className="hidden sm:block"/>
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-peer-pink via-peer-cyan to-peer-lime">BLOCKS</span>
+            STACK YOUR <br className="hidden sm:block"/>
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-peer-pink via-peer-cyan to-peer-lime">ORDERS</span>
           </h1>
           <p className="text-base md:text-xl text-indigo-200 font-bold max-w-xl mx-auto lg:mx-0 opacity-80 leading-relaxed px-4 sm:px-0">
-            PeerDex is a playful yet powerful on-chain decentralized exchange. 
-            Stack your orders like blocks and trade peer-to-peer with zero middle-men.
+            Zero-Gas Orders, Instant Updates. PeerDex delivers CEX-like speed with self-custody.
+            CEX-like matching, settle from wallet.
           </p>
           <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
             <Link href="/trade/WETH-USDC" className="w-full sm:w-auto">
@@ -38,13 +38,13 @@ const LandingPage: React.FC = () => {
           </div>
           <div className="flex items-center gap-4 justify-center lg:justify-start pt-4">
              <div className="flex -space-x-3">
-               {[1,2,3,4].map(i => (
-                 <div key={i} className="w-8 h-8 md:w-10 md:h-10 rounded-full border-2 md:border-4 border-peer-bg bg-indigo-700 flex items-center justify-center font-black text-[10px] md:text-xs">
-                   {String.fromCharCode(64 + i)}
+               {['M', 'O', 'S', 'S'].map((letter, index) => (
+                 <div key={`${letter}-${index}`} className="w-8 h-8 md:w-10 md:h-10 rounded-full border-2 md:border-4 border-peer-bg bg-indigo-700 flex items-center justify-center font-black text-[10px] md:text-xs">
+                   {letter}
                  </div>
                ))}
              </div>
-             <span className="text-indigo-400 font-bold text-xs md:text-sm">Joined by 12,000+ Block Traders</span>
+             <span className="text-indigo-400 font-bold text-xs md:text-sm">Powered by MossDapp</span>
           </div>
         </div>
 
@@ -110,19 +110,19 @@ const LandingPage: React.FC = () => {
       {/* FEATURES SECTION */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8 pb-10 md:pb-20">
          <div className="bg-indigo-900/30 p-6 md:p-8 rounded-3xl border-4 border-indigo-800 space-y-3 md:space-y-4">
-            <div className="w-12 h-12 md:w-14 md:h-14 bg-peer-pink rounded-xl md:rounded-2xl flex items-center justify-center text-2xl md:text-3xl shadow-lg">⛓️</div>
-            <h3 className="text-xl md:text-2xl font-black">Fully On-Chain</h3>
-            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">No centralized servers. Your orders are blocks secured by the blockchain forever.</p>
+            <div className="w-12 h-12 md:w-14 md:h-14 bg-peer-pink rounded-xl md:rounded-2xl flex items-center justify-center text-2xl md:text-3xl shadow-lg">🧾</div>
+            <h3 className="text-xl md:text-2xl font-black">Order Mechanism</h3>
+            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">Off-chain signed orders, 0 gas cost, instant updates.</p>
          </div>
          <div className="bg-indigo-900/30 p-6 md:p-8 rounded-3xl border-4 border-indigo-800 space-y-3 md:space-y-4">
-            <div className="w-12 h-12 md:w-14 md:h-14 bg-peer-cyan rounded-xl md:rounded-2xl flex items-center justify-center text-2xl md:text-3xl shadow-lg">📊</div>
-            <h3 className="text-xl md:text-2xl font-black">Real Orderbook</h3>
-            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">Tired of AMMs? Use a real limit-orderbook for precise entries and exits.</p>
+            <div className="w-12 h-12 md:w-14 md:h-14 bg-peer-cyan rounded-xl md:rounded-2xl flex items-center justify-center text-2xl md:text-3xl shadow-lg">⚡</div>
+            <h3 className="text-xl md:text-2xl font-black">Trading Experience</h3>
+            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">CEX-like matching, P2P settlement, MEV resistant.</p>
          </div>
          <div className="bg-indigo-900/30 p-6 md:p-8 rounded-3xl border-4 border-indigo-800 space-y-3 md:space-y-4">
-            <div className="w-12 h-12 md:w-14 md:h-14 bg-peer-lime rounded-xl md:rounded-2xl flex items-center justify-center text-2xl md:text-3xl shadow-lg">👯</div>
-            <h3 className="text-xl md:text-2xl font-black">P2P Trading</h3>
-            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">Trade directly with other block lovers. Fair, transparent, and peer-powered.</p>
+            <div className="w-12 h-12 md:w-14 md:h-14 bg-peer-lime rounded-xl md:rounded-2xl flex items-center justify-center text-2xl md:text-3xl shadow-lg">💧</div>
+            <h3 className="text-xl md:text-2xl font-black">Liquidity</h3>
+            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">Funds stay in wallet, deducted only on match, no lock-up.</p>
          </div>
       </section>
 

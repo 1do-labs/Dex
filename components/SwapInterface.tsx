@@ -40,8 +40,9 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   const [showReceiveSelector, setShowReceiveSelector] = useState(false);
   const [status, setStatus] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [needsInstall, setNeedsInstall] = useState(false);
+  const [receiveAmountInput, setReceiveAmountInput] = useState('');
   const [showExpirySettings, setShowExpirySettings] = useState(false);
-  const [expirySeconds, setExpirySeconds] = useState<number>(1800);
+  const [expirySeconds, setExpirySeconds] = useState<number>(604800);
   const [expiryMode, setExpiryMode] = useState<'relative' | 'absolute' | 'never'>('relative');
   const [expiryTimestamp, setExpiryTimestamp] = useState<number | null>(null);
   const [expiryDeadlineInput, setExpiryDeadlineInput] = useState<string>('');
@@ -101,38 +102,33 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
     chainId: MOSS_CONFIG.CHAIN_ID,
     query: { enabled: Boolean(account && payTokenAddress) },
   });
+  const receiveTokenAddress = receiveToken.address ? getAddress(receiveToken.address) : undefined;
+  const { data: receiveBalance } = useBalance({
+    address: account,
+    token: receiveTokenAddress,
+    chainId: MOSS_CONFIG.CHAIN_ID,
+    query: { enabled: Boolean(account && receiveTokenAddress) },
+  });
 
   const formattedPayBalance = useMemo(() => {
     if (!payBalance) return null;
     const decimals = payBalance.decimals ?? payToken.decimals ?? 18;
-    return Number.parseFloat(formatUnits(payBalance.value ?? 0n, decimals)).toFixed(4);
+    return Number.parseFloat(formatUnits(payBalance.value ?? 0n, decimals)).toFixed(5);
   }, [payBalance, payToken.decimals]);
+  const formattedReceiveBalance = useMemo(() => {
+    if (!receiveBalance) return null;
+    const decimals = receiveBalance.decimals ?? receiveToken.decimals ?? 18;
+    return Number.parseFloat(formatUnits(receiveBalance.value ?? 0n, decimals)).toFixed(5);
+  }, [receiveBalance, receiveToken.decimals]);
 
-  const estimatedReceive = useMemo(() => {
-    const p = parseFloat(externalPrice) || 0;
-    const a = parseFloat(externalAmount) || 0;
-    if (!p || !a) return '0.00';
-    // If NOT inverted (e.g. paying Quote for Base -> Buy), amount * price = total quote
-    // Wait, price is usually Quote per Base.
-    // If Pay = Base (Sell), Receive = Quote. Amount(Base) * Price(Quote/Base) = Quote.
-    // If Pay = Quote (Buy), Receive = Base. Amount(Quote) / Price(Quote/Base) = Base.
-    
-    // isInverted logic in parent: 
-    // payToken = quoteToken -> inverted = true (Buying Base)
-    // payToken = baseToken -> inverted = false (Selling Base)
-
-    if (isInverted) {
-        // Paying Quote, Receiving Base
-        // Amount is Quote. Price is Quote/Base.
-        // Receive = Amount / Price
-        return (a / p).toFixed(4);
-    } else {
-        // Paying Base, Receiving Quote
-        // Amount is Base. Price is Quote/Base.
-        // Receive = Amount * Price
-        return (a * p).toFixed(4);
-    }
-  }, [externalAmount, externalPrice, isInverted]);
+  const computedPrice = useMemo(() => {
+    const amount = parseFloat(externalAmount) || 0;
+    const receive = parseFloat(receiveAmountInput) || 0;
+    if (!amount || !receive) return '0.00';
+    const price = isInverted ? amount / receive : receive / amount;
+    if (!Number.isFinite(price)) return '0.00';
+    return price.toFixed(5);
+  }, [externalAmount, receiveAmountInput, isInverted]);
 
   const renderTokenIcon = (icon: string, sizeClass = "w-6 h-6 md:w-8 md:h-8") => {
     if (icon.startsWith('http')) {
@@ -277,6 +273,8 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       
       const amountInStr = externalAmount?.trim() || '';
       if (!amountInStr || Number(amountInStr) <= 0) throw new Error('Invalid amount');
+      const amountOutStr = receiveAmountInput?.trim() || '';
+      if (!amountOutStr || Number(amountOutStr) <= 0) throw new Error('Invalid amount');
 
       const walletAccess = await ensureWalletSupportsPeerDex(getAddress(account) as Address);
       if (!walletAccess.ok) {
@@ -301,7 +299,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
           return;
         }
       }
-      const amountOut = parseUnits(estimatedReceive || '0', decimalsOut);
+      const amountOut = parseUnits(amountOutStr, decimalsOut);
       const nowSec = Math.floor(Date.now() / 1000);
       const expiry =
         expiryMode === 'never'
@@ -371,6 +369,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       }
       
       onAmountChange('');
+      setReceiveAmountInput('');
     } catch (err: any) {
       console.error(err);
       setNeedsInstall(false);
@@ -519,29 +518,14 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
         onSelect={setReceiveToken} 
       />
 
-      {/* PRICE INPUT BLOCK */}
-      <div className="bg-indigo-900/40 p-3 rounded-2xl border-4 border-indigo-800 hover:border-indigo-600 transition-colors group relative">
-          <div className="flex justify-between text-[10px] text-indigo-300 font-black uppercase tracking-widest mb-1">
-              <span>Price</span>
-              <span>{market.quote.symbol}</span>
-          </div>
-          <div className="flex items-center gap-2">
-             <input 
-                type="number" 
-                value={externalPrice}
-                onChange={(e) => onPriceChange(e.target.value)}
-                className="w-full bg-transparent text-white font-mono text-2xl font-black focus:outline-none placeholder-indigo-800/50"
-                placeholder="0.00"
-             />
-          </div>
-      </div>
-
       {/* AMOUNT INPUT BLOCK */}
       <div className="bg-indigo-900/40 p-3 rounded-2xl border-4 border-indigo-800 hover:border-indigo-600 transition-colors group relative">
           <div className="flex justify-between text-[10px] text-indigo-300 font-black uppercase tracking-widest mb-1">
-              <span>Amount</span>
+              <span>{`Amt(${payToken.symbol})`}</span>
               <div className="flex gap-2">
-                  <span className="text-indigo-400 cursor-pointer hover:text-peer-cyan underline decoration-dotted" onClick={() => onAmountChange(formattedPayBalance || '')}>
+                  <span className="text-indigo-400 cursor-pointer hover:text-peer-cyan underline decoration-dotted" onClick={() => {
+                    onAmountChange(formattedPayBalance || '');
+                  }}>
                       Bal: {formattedPayBalance || '--'}
                   </span>
               </div>
@@ -550,7 +534,9 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
              <input 
                 type="number" 
                 value={externalAmount}
-                onChange={(e) => onAmountChange(e.target.value)}
+                onChange={(e) => {
+                  onAmountChange(e.target.value);
+                }}
                 className="w-full bg-transparent text-white font-mono text-2xl font-black focus:outline-none placeholder-indigo-800/50"
                 placeholder="0.00"
              />
@@ -564,14 +550,44 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
           </div>
       </div>
 
-      {/* TOTAL ESTIMATE BLOCK */}
+      {/* RECEIVE AMOUNT BLOCK */}
+      <div className="bg-indigo-900/40 p-3 rounded-2xl border-4 border-indigo-800 hover:border-indigo-600 transition-colors group relative">
+          <div className="flex justify-between text-[10px] text-indigo-300 font-black uppercase tracking-widest mb-1">
+              <span>{`Amt(${receiveToken.symbol})`}</span>
+              <div className="flex gap-2">
+                  <span className="text-indigo-400 cursor-pointer hover:text-peer-cyan underline decoration-dotted" onClick={() => {
+                    setReceiveAmountInput(formattedReceiveBalance || '');
+                  }}>
+                      Bal: {formattedReceiveBalance || '--'}
+                  </span>
+              </div>
+          </div>
+          <div className="flex gap-2 items-center">
+             <input 
+                type="number" 
+                value={receiveAmountInput}
+                onChange={(e) => { setReceiveAmountInput(e.target.value); }}
+                className="w-full bg-transparent text-white font-mono text-2xl font-black focus:outline-none placeholder-indigo-800/50"
+                placeholder="0.00"
+             />
+             <button 
+                onClick={() => setShowReceiveSelector(true)}
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-black text-white shadow-lg flex items-center gap-2 border-b-4 active:translate-y-1 active:border-b-0 transition-all ${receiveToken.color} border-black/20`}
+             >
+                 {renderTokenIcon(receiveToken.icon, "w-4 h-4")}
+                 {receiveToken.symbol}
+             </button>
+          </div>
+      </div>
+
+      {/* PRICE ESTIMATE BLOCK */}
       <div className="bg-indigo-950/30 p-4 rounded-2xl border-2 border-dashed border-indigo-800/50 flex flex-col gap-1">
           <div className="flex justify-between text-[10px] text-indigo-400 uppercase font-black tracking-widest">
-             <span>Total Estimate</span>
-             <span>{receiveToken.symbol}</span>
+             <span>{`Price(${market.quote.symbol})`}</span>
+             <span>{market.quote.symbol}</span>
           </div>
           <div className="text-right font-mono text-3xl font-black text-peer-lime drop-shadow-md">
-             {estimatedReceive}
+             {computedPrice}
           </div>
       </div>
 
@@ -615,7 +631,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
             disabled={isProcessing}
             className="py-4 shadow-xl uppercase tracking-widest font-black text-base border-b-8 active:border-b-0 active:translate-y-2 rounded-2xl"
           >
-            {isProcessing ? 'Signing...' : `Buy ${market.base.symbol}`}
+            {isProcessing ? 'Signing...' : 'Comfirm'}
           </Button>
 
       </div>

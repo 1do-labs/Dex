@@ -30,12 +30,12 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
   }, [marketId]);
 
   // Trade Form State
-  const [payToken, setPayToken] = useState<Token>(quoteToken);
-  const [receiveToken, setReceiveToken] = useState<Token>(baseToken);
+  const [payToken, setPayToken] = useState<Token>(baseToken);
+  const [receiveToken, setReceiveToken] = useState<Token>(quoteToken);
 
   useEffect(() => {
-    setPayToken(quoteToken);
-    setReceiveToken(baseToken);
+    setPayToken(baseToken);
+    setReceiveToken(quoteToken);
   }, [baseToken, quoteToken]);
 
   const [tradePrice, setTradePrice] = useState<string>('');
@@ -53,7 +53,7 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
   }, [baseToken, quoteToken]);
 
   useEffect(() => {
-    setTradePrice(activeMarket.price.toFixed(4));
+    setTradePrice(activeMarket.price.toFixed(5));
     setTradeAmount('');
     setSelectedOrders([]); 
   }, [activeMarket.price]);
@@ -71,8 +71,8 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
     });
 
     // Auto-fill form with latest clicked order info
-    setTradePrice(order.price.toFixed(6));
-    setTradeAmount(order.amount.toFixed(4));
+    setTradePrice(order.price.toFixed(5));
+    setTradeAmount(order.amount.toFixed(5));
 
     // Smart side switching
     // If clicking Ask (Sell order), user likely wants to Buy -> Pay Quote
@@ -87,11 +87,11 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
   };
 
   const calculateBatchTotal = () => {
-    return selectedOrders.reduce((acc, o) => acc + o.total, 0).toFixed(2);
+    return selectedOrders.reduce((acc, o) => acc + o.total, 0).toFixed(5);
   };
 
   const calculateBatchAmount = () => {
-    return selectedOrders.reduce((acc, o) => acc + o.amount, 0).toFixed(4);
+    return selectedOrders.reduce((acc, o) => acc + o.amount, 0).toFixed(5);
   };
 
   const isBuying = selectedOrders.length > 0 && selectedOrders[0].type === 'ask';
