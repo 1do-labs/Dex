@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import TradeInterface from '../components/SwapInterface';
 import OrderBook from '../components/OrderBook';
 import PriceChart from '../components/PriceChart';
@@ -10,14 +9,14 @@ import TradeHistory from '../components/TradeHistory';
 import { TOKENS, generateMockMarket } from '../constants';
 import { Order, Token } from '../types';
 import Button from '../components/Button';
+import { MOSS_CONFIG } from '../mossConfig';
+import { formatUnits } from 'viem';
 
 interface TradingViewProps {
   marketId: string;
 }
 
 const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
-  const router = useRouter();
-
   // Parse Market ID
   const { baseToken, quoteToken } = useMemo(() => {
     const [b, q] = marketId.split('-');
@@ -38,14 +37,15 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
     setReceiveToken(quoteToken);
   }, [baseToken, quoteToken]);
 
-  const [tradePrice, setTradePrice] = useState<string>('');
   const [tradeAmount, setTradeAmount] = useState<string>('');
   const [orderBookRefresh, setOrderBookRefresh] = useState(0);
   const [tradeTab, setTradeTab] = useState<'open' | 'orders' | 'trades'>('open');
+  const [marketPrice, setMarketPrice] = useState<number | null>(null);
 
   // Selected Orders
   const [selectedOrders, setSelectedOrders] = useState<Order[]>([]);
   const [isMatchModalOpen, setIsMatchModalOpen] = useState(false);
+  const [lastClickedOrder, setLastClickedOrder] = useState<Order | null>(null);
 
   // Market Data
   const activeMarket = useMemo(() => {
@@ -53,10 +53,122 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
   }, [baseToken, quoteToken]);
 
   useEffect(() => {
-    setTradePrice(activeMarket.price.toFixed(5));
     setTradeAmount('');
     setSelectedOrders([]); 
-  }, [activeMarket.price]);
+  }, [baseToken.symbol, quoteToken.symbol]);
+
+  useEffect(() => {
+    let isActive = true;
+    const fetchMarketPrice = async () => {
+      const baseAddr = baseToken.address?.toLowerCase();
+      const quoteAddr = quoteToken.address?.toLowerCase();
+      const baseDecimals = baseToken.decimals ?? 18;
+      const quoteDecimals = quoteToken.decimals ?? 18;
+      if (!baseAddr || !quoteAddr) {
+        setMarketPrice(null);
+        return;
+      }
+
+      try {
+        const baseUrl = new URL(
+          MOSS_CONFIG.OFFCHAIN_API,
+          typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
+        );
+        const buildUrl = (tokenIn: string, tokenOut: string) => {
+          const url = new URL(baseUrl.toString());
+          url.searchParams.set('status', 'open');
+          url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
+          if (MOSS_CONFIG.CONTRACTS.peerDex && MOSS_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000') {
+            url.searchParams.set('logic', MOSS_CONFIG.CONTRACTS.peerDex);
+          }
+          url.searchParams.set('tokenIn', tokenIn);
+          url.searchParams.set('tokenOut', tokenOut);
+          url.searchParams.set('_t', Date.now().toString());
+          return url.toString();
+        };
+
+        const fetchSide = async (tokenIn: string, tokenOut: string) => {
+          const res = await fetch(buildUrl(tokenIn, tokenOut), { cache: 'no-store' });
+          const json = await res.json();
+          if (!res.ok) {
+            throw new Error(json?.error || `HTTP ${res.status}`);
+          }
+          return Array.isArray(json?.data) ? json.data : [];
+        };
+
+        const [sellSide, buySide] = await Promise.all([
+          fetchSide(baseAddr, quoteAddr),
+          fetchSide(quoteAddr, baseAddr),
+        ]);
+
+        let bestAsk: number | null = null;
+        let bestBid: number | null = null;
+
+        const updateBest = (price: number, isAsk: boolean) => {
+          if (!Number.isFinite(price) || price <= 0) return;
+          if (isAsk) {
+            bestAsk = bestAsk === null ? price : Math.min(bestAsk, price);
+          } else {
+            bestBid = bestBid === null ? price : Math.max(bestBid, price);
+          }
+        };
+
+        const all = [...sellSide, ...buySide];
+        all.forEach((item: any) => {
+          const amountIn = BigInt(item.amountIn ?? 0);
+          const amountOut = BigInt(item.amountOut ?? 0);
+          const filledIn = BigInt(item.filledIn ?? 0);
+          const filledOut = BigInt(item.filledOut ?? 0);
+          const tokenIn = String(item.tokenIn || '').toLowerCase();
+          const tokenOut = String(item.tokenOut || '').toLowerCase();
+          const remainingIn = amountIn > filledIn ? amountIn - filledIn : 0n;
+          const remainingOut = amountOut > filledOut ? amountOut - filledOut : 0n;
+
+          if (tokenIn === baseAddr && tokenOut === quoteAddr) {
+            const baseAmt = Number(formatUnits(remainingIn, baseDecimals));
+            const quoteAmt = Number(formatUnits(remainingOut, quoteDecimals));
+            if (!baseAmt || !quoteAmt) return;
+            updateBest(quoteAmt / baseAmt, true);
+          }
+
+          if (tokenIn === quoteAddr && tokenOut === baseAddr) {
+            const baseAmt = Number(formatUnits(remainingOut, baseDecimals));
+            const quoteAmt = Number(formatUnits(remainingIn, quoteDecimals));
+            if (!baseAmt || !quoteAmt) return;
+            updateBest(quoteAmt / baseAmt, false);
+          }
+        });
+
+        let nextPrice: number | null = null;
+        if (bestAsk !== null && bestBid !== null) {
+          nextPrice = (bestAsk + bestBid) / 2;
+        } else if (bestAsk !== null) {
+          nextPrice = bestAsk;
+        } else if (bestBid !== null) {
+          nextPrice = bestBid;
+        }
+
+        if (isActive) {
+          setMarketPrice(nextPrice);
+        }
+      } catch {
+        if (isActive) {
+          setMarketPrice(null);
+        }
+      }
+    };
+
+    fetchMarketPrice();
+    return () => {
+      isActive = false;
+    };
+  }, [
+    baseToken.address,
+    quoteToken.address,
+    baseToken.decimals,
+    quoteToken.decimals,
+    orderBookRefresh,
+  ]);
 
   const handleOrderClick = (order: Order) => {
     setSelectedOrders(prev => {
@@ -71,19 +183,8 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
     });
 
     // Auto-fill form with latest clicked order info
-    setTradePrice(order.price.toFixed(5));
-    setTradeAmount(order.amount.toFixed(5));
+    setLastClickedOrder(order);
 
-    // Smart side switching
-    // If clicking Ask (Sell order), user likely wants to Buy -> Pay Quote
-    if (order.type === 'ask') {
-        setPayToken(quoteToken);
-        setReceiveToken(baseToken);
-    } else {
-        // If clicking Bid (Buy order), user likely wants to Sell -> Pay Base
-        setPayToken(baseToken);
-        setReceiveToken(quoteToken);
-    }
   };
 
   const calculateBatchTotal = () => {
@@ -97,6 +198,13 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
   const isBuying = selectedOrders.length > 0 && selectedOrders[0].type === 'ask';
   const actionVariant = isBuying ? 'success' : 'danger'; 
   const actionDescription = isBuying ? 'BUY FROM ASKS' : 'SELL TO BIDS';
+
+  const displayPrice = marketPrice ?? activeMarket.price;
+  const displayPriceText = marketPrice === null ? '--' : displayPrice.toFixed(4);
+  const displayPriceClass = marketPrice === null
+    ? 'text-indigo-400'
+    : 'text-peer-cyan drop-shadow-[0_2px_0_rgba(0,0,0,0.5)]';
+  const displayMarket = useMemo(() => ({ ...activeMarket, price: displayPrice }), [activeMarket, displayPrice]);
 
   return (
     <main className="w-full max-w-[1920px] mx-auto px-4 py-4 flex flex-col gap-6 animate-fade-in text-sm">
@@ -128,55 +236,21 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
              <div className="hidden md:flex gap-8 text-xs">
                  <div className="flex flex-col gap-1">
                      <span className="text-indigo-300 font-black text-[10px] uppercase tracking-wider">Price</span>
-                     <span className={`font-mono font-black text-xl ${activeMarket.change >= 0 ? 'text-peer-lime drop-shadow-[0_2px_0_rgba(0,0,0,0.5)]' : 'text-peer-pink drop-shadow-[0_2px_0_rgba(0,0,0,0.5)]'}`}>
-                         {activeMarket.price.toFixed(4)}
+                     <span className={`font-mono font-black text-xl ${displayPriceClass}`}>
+                         {displayPriceText}
                      </span>
-                 </div>
-                 <div className="flex flex-col gap-1">
-                     <span className="text-indigo-300 font-black text-[10px] uppercase tracking-wider">24h Change</span>
-                     <span className={`font-mono font-black text-xl ${activeMarket.change >= 0 ? 'text-peer-lime' : 'text-peer-pink'}`}>
-                         {activeMarket.change >= 0 ? '+' : ''}{activeMarket.change.toFixed(2)}%
-                     </span>
-                 </div>
-                 <div className="flex flex-col gap-1">
-                     <span className="text-indigo-300 font-black text-[10px] uppercase tracking-wider">24h Vol</span>
-                     <span className="font-mono font-black text-white text-xl">1.24M</span>
                  </div>
              </div>
          </div>
 
-         <div className="w-full md:w-auto overflow-x-auto no-scrollbar py-2">
-             <div className="flex gap-2">
-               {[
-                 { base: baseToken.symbol, quote: quoteToken.symbol },
-                 { base: quoteToken.symbol, quote: baseToken.symbol },
-               ].map((pair) => {
-                 const isActive = baseToken.symbol === pair.base && quoteToken.symbol === pair.quote;
-                 return (
-                   <button
-                     key={`${pair.base}-${pair.quote}`}
-                     onClick={() => router.push(`/trade/${pair.base}-${pair.quote}`)}
-                     className={`
-                       px-4 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all border-b-4 active:border-b-0 active:translate-y-1
-                       ${isActive 
-                         ? 'bg-peer-cyan border-cyan-700 text-indigo-900 shadow-lg' 
-                         : 'bg-indigo-800 border-indigo-950 text-indigo-300 hover:bg-indigo-700 hover:text-white'
-                       }
-                     `}
-                   >
-                     {pair.base}/{pair.quote}
-                   </button>
-                 );
-               })}
-             </div>
-         </div>
+         
       </div>
 
       {/* MAIN LAYOUT GRID */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-0 items-start">
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-0 items-stretch">
         
         {/* LEFT: ORDERBOOK (3 cols) - Mobile Order 2, Desktop Order 1 */}
-        <div className="lg:col-span-3 order-2 lg:order-1 flex flex-col bg-indigo-900/30 border-4 border-indigo-800 rounded-3xl overflow-hidden h-full min-h-[500px] lg:min-h-[600px] shadow-2xl relative">
+        <div className="lg:col-span-3 order-2 lg:order-1 flex flex-col bg-indigo-900/30 border-4 border-indigo-800 rounded-3xl overflow-hidden shadow-2xl relative">
             {/* Decorative Studs */}
             <div className="absolute top-2 left-2 w-full flex gap-2 pointer-events-none opacity-30">
                 <div className="w-2 h-2 rounded-full bg-indigo-400"></div>
@@ -187,7 +261,7 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
               <span>Order Book</span>
               <span className="text-xs text-indigo-400">Live</span>
            </div>
-           <div className="flex-1 overflow-hidden relative">
+           <div className="flex-1 overflow-hidden relative min-h-0">
                <OrderBook 
                  market={activeMarket} 
                  payToken={payToken}
@@ -197,6 +271,23 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
                  refreshTrigger={orderBookRefresh}
                />
            </div>
+           {selectedOrders.length > 0 && (
+                <div className="p-4 bg-indigo-900 border-t-4 border-indigo-800 animate-slide-up">
+                  <Button 
+                     variant={actionVariant} 
+                     size="lg" 
+                     className={`shadow-2xl border-b-4 active:border-b-0 active:translate-y-1 border-black/20 text-white py-4 w-full flex flex-col items-center justify-center gap-1`}
+                     onClick={() => setIsMatchModalOpen(true)}
+                  >
+                     <span className="font-black uppercase text-base">
+                       CONFIRM TRADE
+                     </span>
+                     <span className="font-mono font-bold text-xs bg-black/20 px-2 py-0.5 rounded text-white/80">
+                        COST {isBuying ? calculateBatchTotal() : calculateBatchAmount()} {isBuying ? activeMarket.quote.symbol : activeMarket.base.symbol}
+                     </span>
+                  </Button>
+                </div>
+           )}
         </div>
 
         {/* MIDDLE: CHART & HISTORY (6 cols) - Mobile Order 3, Desktop Order 2 */}
@@ -214,7 +305,7 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
                    </div>
                </div>
                <div className="flex-1 relative w-full h-full p-2">
-                  <PriceChart market={activeMarket} />
+                  <PriceChart market={displayMarket} />
                </div>
            </div>
 
@@ -279,44 +370,23 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
         </div>
 
         {/* RIGHT: TRADE FORM (3 cols) - Mobile Order 1, Desktop Order 3 */}
-        <div className="lg:col-span-3 order-1 lg:order-3 flex flex-col bg-indigo-900/30 border-4 border-indigo-800 rounded-3xl overflow-hidden shadow-2xl h-full min-h-[450px]">
+        <div className="lg:col-span-3 order-1 lg:order-3 flex flex-col bg-indigo-900/30 border-4 border-indigo-800 rounded-3xl overflow-hidden shadow-2xl">
             <div className="p-4 border-b-4 border-indigo-800 bg-indigo-900/50 font-black text-white text-sm uppercase tracking-widest">
                 Trade Panel (Limit)
             </div>
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-4">
+            <div className="flex-1 p-4">
                 <TradeInterface 
                     payToken={payToken}
-                    setPayToken={setPayToken}
                     receiveToken={receiveToken}
-                    setReceiveToken={setReceiveToken}
                     market={activeMarket}
-                    isInverted={payToken.symbol === activeMarket.quote.symbol}
-                    externalPrice={tradePrice}
                     externalAmount={tradeAmount}
-                    onPriceChange={setTradePrice}
                     onAmountChange={setTradeAmount}
+                    selectedOrder={lastClickedOrder}
                     onOrderPlaced={() => setOrderBookRefresh(c => c + 1)}
                 />
             </div>
             
-            {/* Contextual Action Bar (Only shows when orders selected) */}
-            {selectedOrders.length > 0 && (
-                 <div className="p-4 bg-indigo-900 border-t-4 border-indigo-800 animate-slide-up">
-                   <Button 
-                      variant={actionVariant} 
-                      size="lg" 
-                      className={`shadow-2xl border-b-4 active:border-b-0 active:translate-y-1 border-black/20 text-white py-4 w-full flex flex-col items-center justify-center gap-1`}
-                      onClick={() => setIsMatchModalOpen(true)}
-                   >
-                      <span className="font-black uppercase text-base">
-                        {actionDescription} ({selectedOrders.length})
-                      </span>
-                      <span className="font-mono font-bold text-xs bg-black/20 px-2 py-0.5 rounded text-white/80">
-                         ≈ {calculateBatchTotal()} {activeMarket.quote.symbol}
-                      </span>
-                   </Button>
-                 </div>
-            )}
+            
         </div>
 
       </div>

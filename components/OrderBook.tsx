@@ -23,6 +23,8 @@ interface OrderStripProps {
 }
 
 const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, market, isSelected, onClick, maxTotal = 100 }) => {
+  const sellAmount = isBid ? order.amount : order.total;
+  const buyAmount = isBid ? order.total : order.amount;
   return (
     <div 
       onClick={onClick}
@@ -62,13 +64,13 @@ const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, market, isSelecte
         <div className={`relative z-10 w-[35%] text-left flex items-center gap-1 ${isSelected ? 'pl-8 font-black' : 'pl-3 font-bold'}`}>
           <span className="font-mono text-xs tracking-tight">{order.price.toFixed(5)}</span>
         </div>
-        
+
         <div className="relative z-10 w-[30%] text-right font-mono text-xs opacity-90 font-bold">
-          {order.amount.toFixed(5)}
+          {sellAmount.toFixed(5)}
         </div>
 
         <div className={`relative z-10 w-[35%] text-right font-mono text-xs ${isSelected ? 'font-black' : 'font-bold opacity-80'}`}>
-           {order.total.toFixed(5)}
+          {buyAmount.toFixed(5)}
         </div>
       </div>
     </div>
@@ -235,8 +237,8 @@ const OrderBook: React.FC<OrderBookProps> = ({
       {/* HEADER */}
       <div className="flex justify-between items-center px-4 py-2 text-[10px] uppercase font-black text-indigo-400 tracking-widest border-b border-indigo-800">
         <span className="w-[35%] text-left">Price({market.quote.symbol})</span>
-        <span className="w-[30%] text-right">Amt({market.base.symbol})</span>
-        <span className="w-[35%] text-right">Total</span>
+        <span className="w-[30%] text-right">Sell {market.quote.symbol}</span>
+        <span className="w-[35%] text-right">Get {market.base.symbol}</span>
       </div>
 
       {/* TOOLBAR */}
@@ -290,12 +292,12 @@ const OrderBook: React.FC<OrderBookProps> = ({
       </div>
 
       {/* ORDER LIST CONTAINER */}
-      <div className="flex-1 overflow-hidden flex flex-col relative px-2 py-2">
-         <div className="absolute inset-0 overflow-y-auto custom-scrollbar flex flex-col px-2">
+      <div className="flex-1 overflow-hidden flex flex-col relative px-2 py-2 min-h-0">
+         <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col px-2 min-h-0">
             
             {/* ASKS (Red/Pink) */}
             {(viewMode === 'both' || viewMode === 'asks') && (
-              <div className={`flex flex-col justify-end pb-2 gap-[1px] ${viewMode === 'asks' ? 'flex-1' : 'min-h-0 flex-1'}`}>
+              <div className={`flex flex-col justify-end pb-2 gap-[1px] ${viewMode === 'both' ? 'flex-1 min-h-0' : ''}`}>
                  {loading ? (
                     <div className="text-center text-indigo-500 text-xs py-4">Loading...</div>
                  ) : visibleAsks.length === 0 ? (
@@ -315,15 +317,16 @@ const OrderBook: React.FC<OrderBookProps> = ({
               </div>
             )}
 
-            {/* SPREAD / MID PRICE */}
-            <div className="sticky my-2 py-2 border-y-2 border-indigo-800 bg-indigo-900 z-10 flex justify-between px-4 items-center shadow-lg rounded-lg shrink-0">
-                <span className={`font-black font-mono text-lg ${market.change >= 0 ? 'text-peer-lime' : 'text-peer-pink'}`}>{market.price.toFixed(5)}</span>
-                <span className="text-indigo-400 text-xs font-bold">Spread: 0.1%</span>
+            {/* BID LABEL */}
+            <div className="sticky my-2 py-2 border-y-2 border-indigo-800 bg-transparent z-10 flex justify-between px-0 items-center shrink-0 text-[10px] uppercase font-black text-indigo-400 tracking-widest">
+              <span className="w-[35%] text-left">Price({market.quote.symbol})</span>
+              <span className="w-[30%] text-right">Sell {market.base.symbol}</span>
+              <span className="w-[35%] text-right">Get {market.quote.symbol}</span>
             </div>
 
             {/* BIDS (Green/Lime) */}
             {(viewMode === 'both' || viewMode === 'bids') && (
-              <div className={`flex flex-col pt-2 gap-[1px] ${viewMode === 'bids' ? 'flex-1' : 'min-h-0 flex-1'}`}>
+              <div className={`flex flex-col pt-2 gap-[1px] ${viewMode === 'both' ? 'flex-1 min-h-0' : ''}`}>
                  {loading ? (
                     <div className="text-center text-indigo-500 text-xs py-4">Loading...</div>
                  ) : visibleBids.length === 0 ? (

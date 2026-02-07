@@ -150,6 +150,10 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
   const currentAmount = parseFloat(fillAmount) || 0;
   const proportion = maxAmount > 0 ? currentAmount / maxAmount : 0;
   const currentCost = totalOriginalCost * proportion;
+  const displayCostValue = isBid ? currentAmount : currentCost;
+  const displayCostSymbol = isBid ? baseToken.symbol : quoteToken.symbol;
+  const displayReceiveValue = isBid ? currentCost : currentAmount;
+  const displayReceiveSymbol = isBid ? quoteToken.symbol : baseToken.symbol;
 
   const handleAmountChange = (val: string) => {
     if (parseFloat(val) > maxAmount) {
@@ -461,9 +465,15 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
              <span className="text-white font-bold text-base md:text-lg">{avgPrice.toFixed(4)}</span>
           </div>
           <div className="flex justify-between items-center pt-2 border-t border-indigo-800/50 px-1">
-             <span className="text-indigo-300 font-bold uppercase text-xs">Est. Cost</span>
+             <span className="text-indigo-300 font-bold uppercase text-xs">COST</span>
              <span className={`${actionColor} font-black text-xl md:text-2xl`}>
-               {currentCost.toFixed(4)} <span className="text-xs opacity-70 text-indigo-300">{quoteToken.symbol}</span>
+               {displayCostValue.toFixed(4)} <span className="text-xs opacity-70 text-indigo-300">{displayCostSymbol}</span>
+             </span>
+          </div>
+          <div className="flex justify-between items-center px-1">
+             <span className="text-indigo-300 font-bold uppercase text-xs">RECEIVE</span>
+             <span className="text-white font-bold text-base md:text-lg">
+               {displayReceiveValue.toFixed(4)} <span className="text-xs opacity-70 text-indigo-300">{displayReceiveSymbol}</span>
              </span>
           </div>
 
@@ -483,7 +493,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
             onClick={handleMatch}
             disabled={isProcessing}
           >
-            {isProcessing ? 'SIGNING...' : `CONFIRM ${userAction}`}
+            {isProcessing ? 'SIGNING...' : 'CONFIRM'}
           </Button>
         </div>
       </div>

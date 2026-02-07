@@ -1,52 +1,52 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAccount, useBalance, usePublicClient } from 'wagmi';
 import { Address, erc20Abi, formatUnits, getAddress, parseUnits } from 'viem';
-import { Market, Token } from '../types';
-import { TOKENS } from '../constants';
+import { Market, Order, Token } from '../types';
 import Button from './Button';
 import { MOSS_CONFIG } from '../mossConfig';
 import { signOffchainOrder } from '../services/offchainOrders';
 
 interface TradeInterfaceProps {
   payToken: Token;
-  setPayToken: (t: Token) => void;
   receiveToken: Token;
-  setReceiveToken: (t: Token) => void;
   market: Market;
-  isInverted: boolean;
-  externalPrice: string;
   externalAmount: string;
-  onPriceChange: (val: string) => void;
   onAmountChange: (val: string) => void;
   onOrderPlaced?: () => void;
+  selectedOrder?: Order | null;
 }
 
 const TradeInterface: React.FC<TradeInterfaceProps> = ({ 
   payToken, 
-  setPayToken, 
   receiveToken, 
-  setReceiveToken, 
   market,
-  isInverted,
-  externalPrice,
   externalAmount,
-  onPriceChange,
   onAmountChange,
-  onOrderPlaced
+  onOrderPlaced,
+  selectedOrder
 }) => {
   
   const [isProcessing, setIsProcessing] = useState(false);
-  const [showPaySelector, setShowPaySelector] = useState(false);
-  const [showReceiveSelector, setShowReceiveSelector] = useState(false);
+  const [isReverseProcessing, setIsReverseProcessing] = useState(false);
   const [status, setStatus] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [reverseStatus, setReverseStatus] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [needsInstall, setNeedsInstall] = useState(false);
+  const [reverseNeedsInstall, setReverseNeedsInstall] = useState(false);
   const [receiveAmountInput, setReceiveAmountInput] = useState('');
+  const [reversePayAmountInput, setReversePayAmountInput] = useState('');
+  const [reverseReceiveAmountInput, setReverseReceiveAmountInput] = useState('');
   const [showExpirySettings, setShowExpirySettings] = useState(false);
   const [expirySeconds, setExpirySeconds] = useState<number>(604800);
   const [expiryMode, setExpiryMode] = useState<'relative' | 'absolute' | 'never'>('relative');
   const [expiryTimestamp, setExpiryTimestamp] = useState<number | null>(null);
   const [expiryDeadlineInput, setExpiryDeadlineInput] = useState<string>('');
   const [expiryError, setExpiryError] = useState<string | null>(null);
+  const [showReverseExpirySettings, setShowReverseExpirySettings] = useState(false);
+  const [reverseExpirySeconds, setReverseExpirySeconds] = useState<number>(604800);
+  const [reverseExpiryMode, setReverseExpiryMode] = useState<'relative' | 'absolute' | 'never'>('relative');
+  const [reverseExpiryTimestamp, setReverseExpiryTimestamp] = useState<number | null>(null);
+  const [reverseExpiryDeadlineInput, setReverseExpiryDeadlineInput] = useState<string>('');
+  const [reverseExpiryError, setReverseExpiryError] = useState<string | null>(null);
   const { address: account } = useAccount();
   const publicClient = usePublicClient();
   const payTokenAddress = payToken.address ? getAddress(payToken.address) : undefined;
@@ -121,14 +121,45 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
     return Number.parseFloat(formatUnits(receiveBalance.value ?? 0n, decimals)).toFixed(5);
   }, [receiveBalance, receiveToken.decimals]);
 
+  const computeQuotePerBase = (amountIn: number, amountOut: number, tokenIn: Token, tokenOut: Token) => {
+    if (!amountIn || !amountOut) return 0;
+    const isInBase = tokenIn.symbol === market.base.symbol;
+    const isInQuote = tokenIn.symbol === market.quote.symbol;
+    const isOutBase = tokenOut.symbol === market.base.symbol;
+    const isOutQuote = tokenOut.symbol === market.quote.symbol;
+    if (isInBase && isOutQuote) return amountOut / amountIn;
+    if (isInQuote && isOutBase) return amountIn / amountOut;
+    return amountOut / amountIn;
+  };
+
   const computedPrice = useMemo(() => {
     const amount = parseFloat(externalAmount) || 0;
     const receive = parseFloat(receiveAmountInput) || 0;
-    if (!amount || !receive) return '0.00';
-    const price = isInverted ? amount / receive : receive / amount;
-    if (!Number.isFinite(price)) return '0.00';
+    const price = computeQuotePerBase(amount, receive, payToken, receiveToken);
+    if (!Number.isFinite(price) || price <= 0) return '0.00';
     return price.toFixed(5);
-  }, [externalAmount, receiveAmountInput, isInverted]);
+  }, [externalAmount, receiveAmountInput, payToken, receiveToken, market.base.symbol, market.quote.symbol]);
+
+  const computedReversePrice = useMemo(() => {
+    const amount = parseFloat(reversePayAmountInput) || 0;
+    const receive = parseFloat(reverseReceiveAmountInput) || 0;
+    const price = computeQuotePerBase(amount, receive, receiveToken, payToken);
+    if (!Number.isFinite(price) || price <= 0) return '0.00';
+    return price.toFixed(5);
+  }, [reversePayAmountInput, reverseReceiveAmountInput, payToken, receiveToken, market.base.symbol, market.quote.symbol]);
+
+  useEffect(() => {
+    if (!selectedOrder) return;
+    const amount = selectedOrder.amount.toFixed(5);
+    const total = selectedOrder.total.toFixed(5);
+    if (selectedOrder.type === 'bid') {
+      onAmountChange(amount);
+      setReceiveAmountInput(total);
+    } else {
+      setReversePayAmountInput(total);
+      setReverseReceiveAmountInput(amount);
+    }
+  }, [selectedOrder, onAmountChange]);
 
   const renderTokenIcon = (icon: string, sizeClass = "w-6 h-6 md:w-8 md:h-8") => {
     if (icon.startsWith('http')) {
@@ -154,6 +185,19 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
     if (expirySeconds % 60 === 0) return `${expirySeconds / 60}m`;
     return `${expirySeconds}s`;
   }, [expiryMode, expirySeconds, expiryTimestamp]);
+
+  const reverseExpiryLabel = useMemo(() => {
+    if (reverseExpiryMode === 'never') return 'Never';
+    if (reverseExpiryMode === 'absolute' && reverseExpiryTimestamp) {
+      const date = new Date(reverseExpiryTimestamp * 1000);
+      const pad = (val: number) => String(val).padStart(2, '0');
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    }
+    if (reverseExpirySeconds % 86400 === 0) return `${reverseExpirySeconds / 86400}d`;
+    if (reverseExpirySeconds % 3600 === 0) return `${reverseExpirySeconds / 3600}h`;
+    if (reverseExpirySeconds % 60 === 0) return `${reverseExpirySeconds / 60}m`;
+    return `${reverseExpirySeconds}s`;
+  }, [reverseExpiryMode, reverseExpirySeconds, reverseExpiryTimestamp]);
 
   const ensureWalletSupportsPeerDex = async (wallet: Address) => {
     if (!publicClient) {
@@ -248,6 +292,38 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
     setExpiryError(null);
   };
 
+  const openReverseExpirySettings = () => {
+    const now = Date.now();
+    const targetMs =
+      reverseExpiryMode === 'absolute' && reverseExpiryTimestamp
+        ? reverseExpiryTimestamp * 1000
+        : now + reverseExpirySeconds * 1000;
+    setReverseExpiryDeadlineInput(formatDatetimeLocal(new Date(targetMs)));
+    setReverseExpiryError(null);
+    setShowReverseExpirySettings(true);
+  };
+
+  const applyReverseDeadline = () => {
+    if (!reverseExpiryDeadlineInput) {
+      setReverseExpiryError('Please select a deadline');
+      return;
+    }
+    const date = new Date(reverseExpiryDeadlineInput);
+    if (Number.isNaN(date.getTime())) {
+      setReverseExpiryError('Invalid deadline');
+      return;
+    }
+    const ts = Math.floor(date.getTime() / 1000);
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (ts <= nowSec) {
+      setReverseExpiryError('Deadline must be in the future');
+      return;
+    }
+    setReverseExpiryMode('absolute');
+    setReverseExpiryTimestamp(ts);
+    setReverseExpiryError(null);
+  };
+
   const getDecimals = async (token: Token) => {
     if (token.decimals !== undefined) return token.decimals;
     if (!publicClient || !token.address) return 18;
@@ -263,18 +339,44 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
     }
   };
 
-  const handleTrade = async () => {
-    setIsProcessing(true);
+  const submitOrder = async ({
+    payToken,
+    receiveToken,
+    amountInStr,
+    amountOutStr,
+    payBalanceOverride,
+    expiryMode,
+    expirySeconds,
+    expiryTimestamp,
+    setProcessing,
+    setStatus,
+    setNeedsInstall,
+    onClear,
+  }: {
+    payToken: Token;
+    receiveToken: Token;
+    amountInStr: string;
+    amountOutStr: string;
+    payBalanceOverride?: typeof payBalance;
+    expiryMode: 'relative' | 'absolute' | 'never';
+    expirySeconds: number;
+    expiryTimestamp: number | null;
+    setProcessing: (val: boolean) => void;
+    setStatus: (val: { type: 'success' | 'error' | 'info'; text: string } | null) => void;
+    setNeedsInstall: (val: boolean) => void;
+    onClear: () => void;
+  }) => {
+    setProcessing(true);
     setStatus(null);
     setNeedsInstall(false);
     try {
       if (!account) throw new Error('Connect wallet first');
       if (!payToken.address || !receiveToken.address) throw new Error('Select tokens');
-      
-      const amountInStr = externalAmount?.trim() || '';
-      if (!amountInStr || Number(amountInStr) <= 0) throw new Error('Invalid amount');
-      const amountOutStr = receiveAmountInput?.trim() || '';
-      if (!amountOutStr || Number(amountOutStr) <= 0) throw new Error('Invalid amount');
+
+      const trimmedAmountIn = amountInStr?.trim() || '';
+      const trimmedAmountOut = amountOutStr?.trim() || '';
+      if (!trimmedAmountIn || Number(trimmedAmountIn) <= 0) throw new Error('Invalid amount');
+      if (!trimmedAmountOut || Number(trimmedAmountOut) <= 0) throw new Error('Invalid amount');
 
       const walletAccess = await ensureWalletSupportsPeerDex(getAddress(account) as Address);
       if (!walletAccess.ok) {
@@ -291,15 +393,15 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
 
       const decimalsIn = await getDecimals(payToken);
       const decimalsOut = await getDecimals(receiveToken);
-      const amountIn = parseUnits(amountInStr, decimalsIn);
-      if (payBalance?.value !== undefined && payBalance?.value !== null) {
-        const balanceValue = BigInt(payBalance.value ?? 0n);
+      const amountIn = parseUnits(trimmedAmountIn, decimalsIn);
+      if (payBalanceOverride?.value !== undefined && payBalanceOverride?.value !== null) {
+        const balanceValue = BigInt(payBalanceOverride.value ?? 0n);
         if (amountIn > balanceValue) {
           setStatus({ type: 'error', text: `Insufficient ${payToken.symbol} balance` });
           return;
         }
       }
-      const amountOut = parseUnits(amountOutStr, decimalsOut);
+      const amountOut = parseUnits(trimmedAmountOut, decimalsOut);
       const nowSec = Math.floor(Date.now() / 1000);
       const expiry =
         expiryMode === 'never'
@@ -367,48 +469,60 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       } else {
         setStatus({ type: 'success', text: 'Order signed' });
       }
-      
-      onAmountChange('');
-      setReceiveAmountInput('');
+
+      onClear();
     } catch (err: any) {
       console.error(err);
       setNeedsInstall(false);
       setStatus({ type: 'error', text: 'Action failed' });
     } finally {
-      setIsProcessing(false);
+      setProcessing(false);
     }
   };
 
-  const TokenSelectorModal = ({ isOpen, onClose, onSelect }: any) => {
-    if (!isOpen) return null;
-    return (
-      <div className="absolute inset-0 z-50 bg-indigo-950/95 backdrop-blur-md flex flex-col p-4 animate-fade-in border-4 border-indigo-800 rounded-3xl">
-        <div className="flex justify-between items-center mb-4">
-          <h3 className="text-white font-black text-xl uppercase">Select Token</h3>
-          <button onClick={onClose} className="text-white text-2xl font-black hover:text-peer-pink">✕</button>
-        </div>
-        <div className="flex flex-col gap-2 overflow-y-auto">
-          {TOKENS.map(t => (
-            <button 
-              key={t.symbol}
-              onClick={() => { onSelect(t); onClose(); }}
-              className={`p-3 rounded-2xl border-b-4 text-left flex items-center gap-3 text-white transition-all active:translate-y-1 active:border-b-0 ${t.color} border-black/20`}
-            >
-              <div className="bg-black/20 p-1 rounded-lg">
-                 {renderTokenIcon(t.icon)}
-              </div>
-              <span className="font-black text-lg shadow-black drop-shadow-md">{t.symbol}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-    );
+  const handleTrade = async () => {
+    await submitOrder({
+      payToken,
+      receiveToken,
+      amountInStr: externalAmount,
+      amountOutStr: receiveAmountInput,
+      payBalanceOverride: payBalance,
+      expiryMode,
+      expirySeconds,
+      expiryTimestamp,
+      setProcessing: setIsProcessing,
+      setStatus,
+      setNeedsInstall,
+      onClear: () => {
+        onAmountChange('');
+        setReceiveAmountInput('');
+      },
+    });
+  };
+
+  const handleReverseTrade = async () => {
+    await submitOrder({
+      payToken: receiveToken,
+      receiveToken: payToken,
+      amountInStr: reversePayAmountInput,
+      amountOutStr: reverseReceiveAmountInput,
+      payBalanceOverride: receiveBalance,
+      expiryMode: reverseExpiryMode,
+      expirySeconds: reverseExpirySeconds,
+      expiryTimestamp: reverseExpiryTimestamp,
+      setProcessing: setIsReverseProcessing,
+      setStatus: setReverseStatus,
+      setNeedsInstall: setReverseNeedsInstall,
+      onClear: () => {
+        setReversePayAmountInput('');
+        setReverseReceiveAmountInput('');
+      },
+    });
   };
 
   return (
     <div className="flex flex-col gap-4 relative h-full">
-      <div className="flex justify-between items-center text-[10px] text-indigo-300 font-black uppercase tracking-widest">
-        <span>Limit</span>
+      <div className="flex justify-end items-center text-[10px] text-indigo-300 font-black uppercase tracking-widest">
         <button
           type="button"
           onClick={openExpirySettings}
@@ -417,6 +531,37 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
           Expiry: {expiryLabel}
         </button>
       </div>
+
+      {(status || needsInstall) && (
+        <div className="p-3 bg-indigo-900/80 rounded-xl text-xs font-bold border-2 border-indigo-700 shadow-lg animate-fade-in break-words">
+          {status && (
+            <div
+              className={
+                status.type === 'success'
+                  ? 'text-peer-lime'
+                  : status.type === 'error'
+                    ? 'text-peer-pink'
+                    : 'text-indigo-200'
+              }
+            >
+              {status.text}
+            </div>
+          )}
+          {needsInstall && (
+            <>
+              <div className="text-indigo-200 mt-2">Install PeerDex in Moss Store first.</div>
+              <a
+                href="https://store.mossdapp.com"
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-flex items-center justify-center px-3 py-1 rounded-lg bg-peer-cyan text-indigo-900 text-[10px] font-black uppercase tracking-widest border-b-4 border-cyan-700 hover:opacity-90 transition-colors"
+              >
+                Install in Moss Store
+              </a>
+            </>
+          )}
+        </div>
+      )}
 
       {showExpirySettings && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
@@ -507,21 +652,99 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
         </div>
       )}
 
-      <TokenSelectorModal 
-        isOpen={showPaySelector} 
-        onClose={() => setShowPaySelector(false)} 
-        onSelect={setPayToken} 
-      />
-      <TokenSelectorModal 
-        isOpen={showReceiveSelector} 
-        onClose={() => setShowReceiveSelector(false)} 
-        onSelect={setReceiveToken} 
-      />
+      {showReverseExpirySettings && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-indigo-950/90 backdrop-blur-md"
+            onClick={() => setShowReverseExpirySettings(false)}
+          ></div>
+          <div className="relative w-full max-w-md bg-peer-card rounded-2xl border-4 border-indigo-800 shadow-2xl p-4 md:p-6 flex flex-col gap-4">
+            <div className="flex justify-between items-center text-xs font-black uppercase tracking-widest text-indigo-300">
+              <span>Order Expiry</span>
+              <button
+                type="button"
+                onClick={() => setShowReverseExpirySettings(false)}
+                className="text-indigo-400 hover:text-white"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {[900, 1800, 3600, 14400, 86400, 0].map((seconds) => {
+                const label =
+                  seconds === 0
+                    ? 'Never'
+                    : seconds === 900
+                      ? '15m'
+                      : seconds === 1800
+                        ? '30m'
+                        : seconds === 3600
+                          ? '1h'
+                          : seconds === 14400
+                            ? '4h'
+                            : '1d';
+                const isActive = reverseExpiryMode === 'relative' && reverseExpirySeconds === seconds;
+                const isNever = reverseExpiryMode === 'never' && seconds === 0;
+                return (
+                  <button
+                    key={seconds}
+                    type="button"
+                    onClick={() => {
+                      if (seconds === 0) {
+                        setReverseExpiryMode('never');
+                      } else {
+                        setReverseExpiryMode('relative');
+                        setReverseExpirySeconds(seconds);
+                      }
+                      setReverseExpiryTimestamp(null);
+                      setReverseExpiryError(null);
+                    }}
+                    className={`px-3 py-1 rounded-lg text-[10px] font-black border-b-2 transition-colors ${isActive || isNever ? 'bg-peer-cyan text-indigo-900 border-cyan-700' : 'bg-indigo-900/60 text-indigo-300 border-indigo-800 hover:text-white'}`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label className="text-[10px] text-indigo-300 font-black uppercase tracking-widest">
+                Deadline (Local Time)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="datetime-local"
+                  value={reverseExpiryDeadlineInput}
+                  onChange={(e) => {
+                    setReverseExpiryDeadlineInput(e.target.value);
+                    setReverseExpiryError(null);
+                  }}
+                  className="w-full bg-transparent text-white font-mono text-sm font-bold focus:outline-none placeholder-indigo-700 border-b border-indigo-700 pb-1"
+                />
+                <button
+                  type="button"
+                  onClick={applyReverseDeadline}
+                  className="px-3 py-1 rounded-lg text-[10px] font-black bg-indigo-800 border-b-2 border-indigo-950 text-indigo-200 hover:text-white"
+                >
+                  Apply
+                </button>
+              </div>
+            </div>
+
+            {reverseExpiryError && (
+              <div className="text-[10px] text-peer-pink font-bold">
+                {reverseExpiryError}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* AMOUNT INPUT BLOCK */}
       <div className="bg-indigo-900/40 p-3 rounded-2xl border-4 border-indigo-800 hover:border-indigo-600 transition-colors group relative">
           <div className="flex justify-between text-[10px] text-indigo-300 font-black uppercase tracking-widest mb-1">
-              <span>{`Amt(${payToken.symbol})`}</span>
+              <span>SELL</span>
               <div className="flex gap-2">
                   <span className="text-indigo-400 cursor-pointer hover:text-peer-cyan underline decoration-dotted" onClick={() => {
                     onAmountChange(formattedPayBalance || '');
@@ -540,20 +763,19 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
                 className="w-full bg-transparent text-white font-mono text-2xl font-black focus:outline-none placeholder-indigo-800/50"
                 placeholder="0.00"
              />
-             <button 
-                onClick={() => setShowPaySelector(true)}
-                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-black text-white shadow-lg flex items-center gap-2 border-b-4 active:translate-y-1 active:border-b-0 transition-all ${payToken.color} border-black/20`}
+             <div 
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-black text-white shadow-lg flex items-center gap-2 border-b-4 ${payToken.color} border-black/20`}
              >
                  {renderTokenIcon(payToken.icon, "w-4 h-4")}
                  {payToken.symbol}
-             </button>
+             </div>
           </div>
       </div>
 
       {/* RECEIVE AMOUNT BLOCK */}
       <div className="bg-indigo-900/40 p-3 rounded-2xl border-4 border-indigo-800 hover:border-indigo-600 transition-colors group relative">
           <div className="flex justify-between text-[10px] text-indigo-300 font-black uppercase tracking-widest mb-1">
-              <span>{`Amt(${receiveToken.symbol})`}</span>
+              <span>BUY</span>
               <div className="flex gap-2">
                   <span className="text-indigo-400 cursor-pointer hover:text-peer-cyan underline decoration-dotted" onClick={() => {
                     setReceiveAmountInput(formattedReceiveBalance || '');
@@ -570,71 +792,163 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
                 className="w-full bg-transparent text-white font-mono text-2xl font-black focus:outline-none placeholder-indigo-800/50"
                 placeholder="0.00"
              />
-             <button 
-                onClick={() => setShowReceiveSelector(true)}
-                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-black text-white shadow-lg flex items-center gap-2 border-b-4 active:translate-y-1 active:border-b-0 transition-all ${receiveToken.color} border-black/20`}
+             <div 
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-black text-white shadow-lg flex items-center gap-2 border-b-4 ${receiveToken.color} border-black/20`}
              >
                  {renderTokenIcon(receiveToken.icon, "w-4 h-4")}
                  {receiveToken.symbol}
-             </button>
+             </div>
           </div>
       </div>
 
       {/* PRICE ESTIMATE BLOCK */}
       <div className="bg-indigo-950/30 p-4 rounded-2xl border-2 border-dashed border-indigo-800/50 flex flex-col gap-1">
           <div className="flex justify-between text-[10px] text-indigo-400 uppercase font-black tracking-widest">
-             <span>{`Price(${market.quote.symbol})`}</span>
-             <span>{market.quote.symbol}</span>
+             <span>{`Price(${market.base.symbol}/${market.quote.symbol})`}</span>
           </div>
           <div className="text-right font-mono text-3xl font-black text-peer-lime drop-shadow-md">
              {computedPrice}
           </div>
       </div>
 
-      <div className="mt-auto pt-2 flex flex-col gap-2">
-          {(status || needsInstall) && (
-            <div className="p-3 bg-indigo-900/80 rounded-xl text-xs font-bold border-2 border-indigo-700 shadow-lg animate-fade-in break-words">
-              {status && (
-                <div
-                  className={
-                    status.type === 'success'
-                      ? 'text-peer-lime'
-                      : status.type === 'error'
-                        ? 'text-peer-pink'
-                        : 'text-indigo-200'
-                  }
-                >
-                  {status.text}
-                </div>
-              )}
-              {needsInstall && (
-                <>
-                  <div className="text-indigo-200 mt-2">Install PeerDex in Moss Store first.</div>
-                  <a
-                    href="https://store.mossdapp.com"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-2 inline-flex items-center justify-center px-3 py-1 rounded-lg bg-peer-cyan text-indigo-900 text-[10px] font-black uppercase tracking-widest border-b-4 border-cyan-700 hover:opacity-90 transition-colors"
-                  >
-                    Install in Moss Store
-                  </a>
-                </>
-              )}
+      <Button 
+        fullWidth 
+        size="md" 
+        variant="primary"
+        onClick={handleTrade}
+        disabled={isProcessing}
+        title={`Sell ${payToken.symbol} for ${receiveToken.symbol}`}
+        aria-label={`Sell ${payToken.symbol} for ${receiveToken.symbol}`}
+        className="py-2 shadow-xl uppercase tracking-widest font-black text-sm border-b-4 active:border-b-0 active:translate-y-2 rounded-2xl"
+      >
+        {isProcessing ? 'Signing...' : 'Confirm'}
+      </Button>
+
+      <div className="my-2 h-px w-full bg-indigo-800"></div>
+
+      <div className="pt-2 flex justify-end items-center text-[10px] text-indigo-300 font-black uppercase tracking-widest">
+        <button
+          type="button"
+          onClick={openReverseExpirySettings}
+          className="px-2 py-1 rounded-lg border border-indigo-800 bg-indigo-900/50 text-indigo-300 hover:text-white transition-colors"
+        >
+          Expiry: {reverseExpiryLabel}
+        </button>
+      </div>
+
+      {(reverseStatus || reverseNeedsInstall) && (
+        <div className="p-3 bg-indigo-900/80 rounded-xl text-xs font-bold border-2 border-indigo-700 shadow-lg animate-fade-in break-words">
+          {reverseStatus && (
+            <div
+              className={
+                reverseStatus.type === 'success'
+                  ? 'text-peer-lime'
+                  : reverseStatus.type === 'error'
+                    ? 'text-peer-pink'
+                    : 'text-indigo-200'
+              }
+            >
+              {reverseStatus.text}
             </div>
           )}
-          
-          <Button 
-            fullWidth 
-            size="lg" 
-            variant="primary"
-            onClick={handleTrade}
-            disabled={isProcessing}
-            className="py-4 shadow-xl uppercase tracking-widest font-black text-base border-b-8 active:border-b-0 active:translate-y-2 rounded-2xl"
-          >
-            {isProcessing ? 'Signing...' : 'Comfirm'}
-          </Button>
+          {reverseNeedsInstall && (
+            <>
+              <div className="text-indigo-200 mt-2">Install PeerDex in Moss Store first.</div>
+              <a
+                href="https://store.mossdapp.com"
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-flex items-center justify-center px-3 py-1 rounded-lg bg-peer-cyan text-indigo-900 text-[10px] font-black uppercase tracking-widest border-b-4 border-cyan-700 hover:opacity-90 transition-colors"
+              >
+                Install in Moss Store
+              </a>
+            </>
+          )}
+        </div>
+      )}
 
+      {/* REVERSE AMOUNT INPUT BLOCK */}
+      <div className="bg-indigo-900/40 p-3 rounded-2xl border-4 border-indigo-800 hover:border-indigo-600 transition-colors group relative">
+          <div className="flex justify-between text-[10px] text-indigo-300 font-black uppercase tracking-widest mb-1">
+              <span>SELL</span>
+              <div className="flex gap-2">
+                  <span className="text-indigo-400 cursor-pointer hover:text-peer-cyan underline decoration-dotted" onClick={() => {
+                    setReversePayAmountInput(formattedReceiveBalance || '');
+                  }}>
+                      Bal: {formattedReceiveBalance || '--'}
+                  </span>
+              </div>
+          </div>
+          <div className="flex gap-2 items-center">
+             <input 
+                type="number" 
+                value={reversePayAmountInput}
+                onChange={(e) => {
+                  setReversePayAmountInput(e.target.value);
+                }}
+                className="w-full bg-transparent text-white font-mono text-2xl font-black focus:outline-none placeholder-indigo-800/50"
+                placeholder="0.00"
+             />
+             <div 
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-black text-white shadow-lg flex items-center gap-2 border-b-4 ${receiveToken.color} border-black/20`}
+             >
+                 {renderTokenIcon(receiveToken.icon, "w-4 h-4")}
+                 {receiveToken.symbol}
+             </div>
+          </div>
       </div>
+
+      {/* REVERSE RECEIVE AMOUNT BLOCK */}
+      <div className="bg-indigo-900/40 p-3 rounded-2xl border-4 border-indigo-800 hover:border-indigo-600 transition-colors group relative">
+          <div className="flex justify-between text-[10px] text-indigo-300 font-black uppercase tracking-widest mb-1">
+              <span>BUY</span>
+              <div className="flex gap-2">
+                  <span className="text-indigo-400 cursor-pointer hover:text-peer-cyan underline decoration-dotted" onClick={() => {
+                    setReverseReceiveAmountInput(formattedPayBalance || '');
+                  }}>
+                      Bal: {formattedPayBalance || '--'}
+                  </span>
+              </div>
+          </div>
+          <div className="flex gap-2 items-center">
+             <input 
+                type="number" 
+                value={reverseReceiveAmountInput}
+                onChange={(e) => { setReverseReceiveAmountInput(e.target.value); }}
+                className="w-full bg-transparent text-white font-mono text-2xl font-black focus:outline-none placeholder-indigo-800/50"
+                placeholder="0.00"
+             />
+             <div 
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-black text-white shadow-lg flex items-center gap-2 border-b-4 ${payToken.color} border-black/20`}
+             >
+                 {renderTokenIcon(payToken.icon, "w-4 h-4")}
+                 {payToken.symbol}
+             </div>
+          </div>
+      </div>
+
+      {/* REVERSE PRICE ESTIMATE BLOCK */}
+      <div className="bg-indigo-950/30 p-4 rounded-2xl border-2 border-dashed border-indigo-800/50 flex flex-col gap-1">
+          <div className="flex justify-between text-[10px] text-indigo-400 uppercase font-black tracking-widest">
+             <span>{`Price(${market.base.symbol}/${market.quote.symbol})`}</span>
+          </div>
+          <div className="text-right font-mono text-3xl font-black text-peer-lime drop-shadow-md">
+             {computedReversePrice}
+          </div>
+      </div>
+
+      <Button 
+        fullWidth 
+        size="md" 
+        variant="success"
+        onClick={handleReverseTrade}
+        disabled={isReverseProcessing}
+        title={`Sell ${receiveToken.symbol} for ${payToken.symbol}`}
+        aria-label={`Sell ${receiveToken.symbol} for ${payToken.symbol}`}
+        className="py-2 shadow-xl uppercase tracking-widest font-black text-sm border-b-4 active:border-b-0 active:translate-y-2 rounded-2xl"
+      >
+        {isReverseProcessing ? 'Signing...' : 'Confirm'}
+      </Button>
     </div>
   );
 };

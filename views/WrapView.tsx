@@ -78,16 +78,22 @@ const WrapView: React.FC = () => {
   );
 
   const receiveAmount = amount && Number.parseFloat(amount) > 0 ? amount : '0.00';
-  const actionLabel = !isConnected
+  const isReady = mounted;
+  const isConnectedReady = isReady && isConnected;
+  const actionLabel = !isConnectedReady
     ? 'Connect Wallet'
     : mode === 'wrap'
       ? 'Wrap ETH'
       : 'Unwrap WETH';
 
-  const balanceLabel = mode === 'wrap' ? ethBalanceDisplay : wethBalanceDisplay;
+  const balanceLabel = isReady
+    ? mode === 'wrap'
+      ? ethBalanceDisplay
+      : wethBalanceDisplay
+    : '--';
   const balanceToken = mode === 'wrap' ? 'ETH' : 'WETH';
   const receiveToken = mode === 'wrap' ? 'WETH' : 'ETH';
-  const isMoss = connector?.id === 'moss-scw';
+  const isMoss = isReady && connector?.id === 'moss-scw';
 
   const parsedAmountWei = useMemo(() => {
     if (!amount) return null;
