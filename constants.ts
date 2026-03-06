@@ -3,6 +3,17 @@ import { MOSS_CONFIG } from './mossConfig';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
+export const TOKEN_LOGOS: Record<string, string> = {
+  ETH: 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/info/logo.png',
+  WETH: 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2/logo.png',
+  USDC: 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48/logo.png',
+  USDT: 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xdAC17F958D2ee523a2206206994597C13D831ec7/logo.png',
+  MOSS: '/icon.svg',
+};
+
+export const getTokenLogo = (symbol?: string) =>
+  symbol ? TOKEN_LOGOS[symbol.toUpperCase()] : undefined;
+
 export const TOKENS: Token[] = [
   {
     symbol: 'WETH',
@@ -11,7 +22,7 @@ export const TOKENS: Token[] = [
     decimals: 18,
     color: 'bg-purple-500',
     textColor: 'text-purple-100',
-    icon: 'https://cryptologos.cc/logos/ethereum-eth-logo.png?v=035',
+    icon: getTokenLogo('WETH'),
   },
   {
     symbol: 'USDC',
@@ -20,7 +31,7 @@ export const TOKENS: Token[] = [
     decimals: 6,
     color: 'bg-green-500',
     textColor: 'text-green-100',
-    icon: 'https://cryptologos.cc/logos/usd-coin-usdc-logo.png?v=035',
+    icon: getTokenLogo('USDC'),
   },
   {
     symbol: 'USDT',
@@ -29,7 +40,7 @@ export const TOKENS: Token[] = [
     decimals: 6,
     color: 'bg-blue-500',
     textColor: 'text-blue-100',
-    icon: 'https://cryptologos.cc/logos/tether-usdt-logo.png?v=035',
+    icon: getTokenLogo('USDT'),
   },
 ];
 

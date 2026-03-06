@@ -5,7 +5,7 @@ export interface Token {
   decimals?: number;
   color: string; // Tailwind bg color class
   textColor: string; // Tailwind text color
-  icon: string; // Emoji or URL
+  icon?: string; // Emoji or URL
 }
 
 export interface Market {

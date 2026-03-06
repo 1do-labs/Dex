@@ -3,6 +3,7 @@ import { useAccount, useBalance, usePublicClient } from 'wagmi';
 import { Address, erc20Abi, formatUnits, getAddress, parseUnits } from 'viem';
 import { Market, Order, Token } from '../types';
 import Button from './Button';
+import TokenIcon from './TokenIcon';
 import { MOSS_CONFIG } from '../mossConfig';
 import { signOffchainOrder } from '../services/offchainOrders';
 
@@ -160,13 +161,6 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       setReverseReceiveAmountInput(amount);
     }
   }, [selectedOrder, onAmountChange]);
-
-  const renderTokenIcon = (icon: string, sizeClass = "w-6 h-6 md:w-8 md:h-8") => {
-    if (icon.startsWith('http')) {
-      return <img src={icon} alt="token" className={`${sizeClass} object-contain`} />;
-    }
-    return <span className="text-xl md:text-2xl filter drop-shadow-sm">{icon}</span>;
-  };
 
   const formatDatetimeLocal = (date: Date) => {
     const pad = (val: number) => String(val).padStart(2, '0');
@@ -766,7 +760,12 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
              <div 
                 className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-black text-white shadow-lg flex items-center gap-2 border-b-4 ${payToken.color} border-black/20`}
              >
-                 {renderTokenIcon(payToken.icon, "w-4 h-4")}
+                 <TokenIcon
+                   logo={payToken.icon}
+                   label={payToken.symbol}
+                   address={payToken.address}
+                   className="w-4 h-4"
+                 />
                  {payToken.symbol}
              </div>
           </div>
@@ -795,7 +794,12 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
              <div 
                 className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-black text-white shadow-lg flex items-center gap-2 border-b-4 ${receiveToken.color} border-black/20`}
              >
-                 {renderTokenIcon(receiveToken.icon, "w-4 h-4")}
+                 <TokenIcon
+                   logo={receiveToken.icon}
+                   label={receiveToken.symbol}
+                   address={receiveToken.address}
+                   className="w-4 h-4"
+                 />
                  {receiveToken.symbol}
              </div>
           </div>
@@ -892,7 +896,12 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
              <div 
                 className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-black text-white shadow-lg flex items-center gap-2 border-b-4 ${receiveToken.color} border-black/20`}
              >
-                 {renderTokenIcon(receiveToken.icon, "w-4 h-4")}
+                 <TokenIcon
+                   logo={receiveToken.icon}
+                   label={receiveToken.symbol}
+                   address={receiveToken.address}
+                   className="w-4 h-4"
+                 />
                  {receiveToken.symbol}
              </div>
           </div>
@@ -921,7 +930,12 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
              <div 
                 className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-black text-white shadow-lg flex items-center gap-2 border-b-4 ${payToken.color} border-black/20`}
              >
-                 {renderTokenIcon(payToken.icon, "w-4 h-4")}
+                 <TokenIcon
+                   logo={payToken.icon}
+                   label={payToken.symbol}
+                   address={payToken.address}
+                   className="w-4 h-4"
+                 />
                  {payToken.symbol}
              </div>
           </div>
