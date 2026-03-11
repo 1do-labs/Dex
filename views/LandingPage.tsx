@@ -1,8 +1,10 @@
 import React from 'react';
 import Link from 'next/link';
-import Button from '../components/Button';
 import Card from '../components/Card';
 import { POPULAR_PAIRS } from '../constants';
+
+const primaryLinkClass = 'relative font-black rounded-2xl transition-all active:translate-y-1 active:border-b-0 focus:outline-none flex items-center justify-center gap-2 text-xl md:text-2xl px-8 md:px-12 py-4 md:py-6 bg-peer-cyan border-b-4 border-cyan-700 text-indigo-900 hover:bg-cyan-400';
+const secondaryLinkClass = 'relative font-black rounded-2xl transition-all active:translate-y-1 active:border-b-0 focus:outline-none flex items-center justify-center gap-2 text-xl md:text-2xl px-8 md:px-12 py-4 md:py-6 bg-indigo-800/50 border-b-4 border-indigo-700 text-white hover:bg-indigo-700/80';
 
 const LandingPage: React.FC = () => {
   return (
@@ -12,29 +14,22 @@ const LandingPage: React.FC = () => {
       <section className="flex flex-col lg:flex-row items-center gap-10 md:gap-16">
         <div className="flex-1 text-center lg:text-left space-y-6 md:space-y-8 order-2 lg:order-1">
           <div className="inline-block px-4 py-1.5 bg-indigo-900/50 border-2 border-indigo-700 rounded-full text-peer-cyan font-black text-xs md:text-sm uppercase tracking-widest animate-fade-in">
-             ✨ CEX Speed, Self-Custody
+             ✨ Off-Chain Orders, On-Chain Settlement
           </div>
           <h1 className="text-4xl sm:text-6xl md:text-8xl font-black leading-tight tracking-tighter text-white drop-shadow-2xl">
-            STACK YOUR <br className="hidden sm:block"/>
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-peer-pink via-peer-cyan to-peer-lime">ORDERS</span>
+            SIGN FAST. <br className="hidden sm:block"/>
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-peer-pink via-peer-cyan to-peer-lime">SETTLE YOUR WAY.</span>
           </h1>
           <p className="text-base md:text-xl text-indigo-200 font-bold max-w-xl mx-auto lg:mx-0 opacity-80 leading-relaxed px-4 sm:px-0">
-            Zero-Gas Orders, Instant Updates. PeerDex delivers CEX-like speed with self-custody.
-            CEX-like matching, settle from wallet.
+            Post signed orders off-chain with zero gas, then settle on-chain from your own wallet.
           </p>
           <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
-            <Link href="/trade/WETH-USDC" className="w-full sm:w-auto">
-              <Button
-                size="lg"
-                variant="primary"
-                className="w-full text-xl md:text-2xl px-8 md:px-12 py-4 md:py-6 rounded-2xl bg-peer-cyan border-cyan-700 text-indigo-900 hover:bg-cyan-400"
-              >
-                LAUNCH APP 🚀
-              </Button>
+            <Link href="/trade/WETH-USDC" className={`w-full sm:w-auto ${primaryLinkClass}`}>
+              LAUNCH APP 🚀
             </Link>
-            <Button size="lg" variant="secondary" className="w-full sm:w-auto bg-indigo-800/50 border-indigo-700">
-              LEARN MORE
-            </Button>
+            <Link href="/user-guide" className={`w-full sm:w-auto ${secondaryLinkClass}`}>
+              USER GUIDE
+            </Link>
           </div>
           <div className="flex items-center gap-4 justify-center lg:justify-start pt-4">
              <div className="flex -space-x-3">
@@ -73,7 +68,7 @@ const LandingPage: React.FC = () => {
         <div className="flex justify-between items-end px-2 sm:px-0">
           <div className="space-y-1 md:space-y-2">
             <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tight">Trending Markets</h2>
-            <p className="text-indigo-400 font-bold text-xs md:text-sm">Start trading with our most popular block sets</p>
+            <p className="text-indigo-400 font-bold text-xs md:text-sm">Try the signed-order flow live</p>
           </div>
           <Link href="/trade/WETH-USDC" className="text-peer-cyan font-black text-sm hover:underline">View All Markets →</Link>
         </div>
@@ -111,18 +106,18 @@ const LandingPage: React.FC = () => {
       <section className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8 pb-10 md:pb-20">
          <div className="bg-indigo-900/30 p-6 md:p-8 rounded-3xl border-4 border-indigo-800 space-y-3 md:space-y-4">
             <div className="w-12 h-12 md:w-14 md:h-14 bg-peer-pink rounded-xl md:rounded-2xl flex items-center justify-center text-2xl md:text-3xl shadow-lg">🧾</div>
-            <h3 className="text-xl md:text-2xl font-black">Order Mechanism</h3>
-            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">Off-chain signed orders, 0 gas cost, instant updates.</p>
+            <h3 className="text-xl md:text-2xl font-black">Signed Orders</h3>
+            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">Create EIP-712 orders off-chain and post with zero gas.</p>
          </div>
          <div className="bg-indigo-900/30 p-6 md:p-8 rounded-3xl border-4 border-indigo-800 space-y-3 md:space-y-4">
             <div className="w-12 h-12 md:w-14 md:h-14 bg-peer-cyan rounded-xl md:rounded-2xl flex items-center justify-center text-2xl md:text-3xl shadow-lg">⚡</div>
-            <h3 className="text-xl md:text-2xl font-black">Trading Experience</h3>
-            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">CEX-like matching, P2P settlement, MEV resistant.</p>
+            <h3 className="text-xl md:text-2xl font-black">Fast Market Flow</h3>
+            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">Get instant book updates with on-chain execution.</p>
          </div>
          <div className="bg-indigo-900/30 p-6 md:p-8 rounded-3xl border-4 border-indigo-800 space-y-3 md:space-y-4">
             <div className="w-12 h-12 md:w-14 md:h-14 bg-peer-lime rounded-xl md:rounded-2xl flex items-center justify-center text-2xl md:text-3xl shadow-lg">💧</div>
-            <h3 className="text-xl md:text-2xl font-black">Liquidity</h3>
-            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">Funds stay in wallet, deducted only on match, no lock-up.</p>
+            <h3 className="text-xl md:text-2xl font-black">Self-Custody</h3>
+            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">Keep funds in wallet until execution.</p>
          </div>
       </section>
 
