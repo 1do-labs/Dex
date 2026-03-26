@@ -1,30 +1,11 @@
 import {
   Address,
-  decodeFunctionResult,
-  encodeFunctionData,
   getAddress,
   hashTypedData,
-  toHex,
 } from 'viem';
 import { wrapMossSignature } from './offchainOrders';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
-
-const RUN_LOGIC_ABI = [
-  {
-    type: 'function',
-    name: 'runLogic',
-    stateMutability: 'nonpayable',
-    inputs: [
-      { name: 'logic', type: 'address' },
-      { name: 'data', type: 'bytes' },
-    ],
-    outputs: [
-      { name: 'success', type: 'bool' },
-      { name: 'result', type: 'bytes' },
-    ],
-  },
-] as const;
 
 const TOKEN_MANAGE_ABI = [
   {
@@ -95,45 +76,6 @@ const serializeTypedDataV4 = (typed: {
   });
 };
 
-const readModuleView = async ({
-  publicClient,
-  wallet,
-  logic,
-  data,
-}: {
-  publicClient: any;
-  wallet: Address;
-  logic: Address;
-  data: `0x${string}`;
-}): Promise<`0x${string}`> => {
-  const payload = encodeFunctionData({
-    abi: RUN_LOGIC_ABI,
-    functionName: 'runLogic',
-    args: [logic, data],
-  });
-  const res = await publicClient.call({ to: wallet, data: payload });
-  let rawHex: `0x${string}`;
-  if (typeof res === 'string') {
-    rawHex = res as `0x${string}`;
-  } else if (res && typeof res === 'object' && 'data' in res && typeof res.data === 'string') {
-    rawHex = res.data as `0x${string}`;
-  } else if (res instanceof Uint8Array) {
-    rawHex = toHex(res) as `0x${string}`;
-  } else {
-    throw new Error('Module call failed (unknown return type)');
-  }
-  if (!rawHex || rawHex === '0x') {
-    throw new Error('Module call failed (empty return)');
-  }
-  const decoded = decodeFunctionResult({
-    abi: RUN_LOGIC_ABI,
-    functionName: 'runLogic',
-    data: rawHex,
-  }) as [boolean, `0x${string}`];
-  if (!decoded[0]) throw new Error('Module call failed');
-  return decoded[1];
-};
-
 export const signTokenPermit = async ({
   buyerWallet,
   asset,
@@ -142,7 +84,6 @@ export const signTokenPermit = async ({
   nonceOverride,
   deadline,
   chainId,
-  tokenManageLogic,
   publicClient,
   ownerProvider,
 }: {
@@ -153,14 +94,10 @@ export const signTokenPermit = async ({
   nonceOverride?: bigint;
   deadline: bigint;
   chainId: number;
-  tokenManageLogic: Address;
   publicClient: any;
   ownerProvider: any;
 }): Promise<{ signature: `0x${string}`; digest: `0x${string}`; nonce: bigint }> => {
   if (!publicClient) throw new Error('RPC not initialized');
-  if (!tokenManageLogic || tokenManageLogic === ZERO_ADDRESS) {
-    throw new Error('TokenManage config missing');
-  }
   if (!ownerProvider || typeof ownerProvider.request !== 'function') {
     throw new Error('Wallet does not support typed data signing');
   }
@@ -171,7 +108,6 @@ export const signTokenPermit = async ({
       buyerWallet,
       asset,
       spender,
-      tokenManageLogic,
       publicClient,
     }));
 
@@ -230,9 +166,9 @@ export const signTokenPermit = async ({
       },
       types: {
         EIP712Domain: EIP712_DOMAIN_FIELDS,
-        MossAccountOSMessage: [{ name: 'hash', type: 'bytes32' }],
+        MossAccountMessage: [{ name: 'hash', type: 'bytes32' }],
       } as const,
-      primaryType: 'MossAccountOSMessage' as const,
+      primaryType: 'MossAccountMessage' as const,
       message: { hash: innerHash },
     };
     const outerPayload = serializeTypedDataV4(outerTypedData);
@@ -266,33 +202,18 @@ export const getTokenPermitNonce = async ({
   buyerWallet,
   asset,
   spender,
-  tokenManageLogic,
   publicClient,
 }: {
   buyerWallet: Address;
   asset: Address;
   spender: Address;
-  tokenManageLogic: Address;
   publicClient: any;
 }): Promise<bigint> => {
   if (!publicClient) throw new Error('RPC not initialized');
-  if (!tokenManageLogic || tokenManageLogic === ZERO_ADDRESS) {
-    throw new Error('TokenManage config missing');
-  }
-  const nonceData = encodeFunctionData({
+  return publicClient.readContract({
+    address: buyerWallet,
     abi: TOKEN_MANAGE_ABI,
     functionName: 'tokenPermitNonce',
     args: [asset, spender],
-  });
-  const rawNonce = await readModuleView({
-    publicClient,
-    wallet: buyerWallet,
-    logic: tokenManageLogic,
-    data: nonceData,
-  });
-  return decodeFunctionResult({
-    abi: TOKEN_MANAGE_ABI,
-    functionName: 'tokenPermitNonce',
-    data: rawNonce,
-  }) as bigint;
+  }) as Promise<bigint>;
 };

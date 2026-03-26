@@ -6,6 +6,7 @@ import { formatUnits, getAddress, parseUnits } from 'viem';
 import Button from '../components/Button';
 import Card from '../components/Card';
 import { MOSS_CONFIG } from '../mossConfig';
+import { compactUiText } from '../uiFeedback';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
@@ -274,7 +275,7 @@ const WrapView: React.FC = () => {
             ) : null}
             {balanceError && (
               <div className="text-[11px] text-peer-pink font-bold">
-                {balanceError}
+                {compactUiText(balanceError, 120)}
               </div>
             )}
             {status && (
@@ -288,7 +289,7 @@ const WrapView: React.FC = () => {
                         : 'text-indigo-200'
                   }
                 >
-                  {status.text}
+                  {compactUiText(status.text, 140)}
                 </div>
               </div>
             )}

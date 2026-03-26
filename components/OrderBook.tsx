@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Market, Order, Token } from '../types';
 import { formatUnits } from 'viem';
 import { MOSS_CONFIG } from '../mossConfig';
+import { compactUiText } from '../uiFeedback';
 
 interface OrderBookProps {
   market: Market;
@@ -204,7 +205,7 @@ const OrderBook: React.FC<OrderBookProps> = ({
         setAsks(parsed.filter((o) => o.type === 'ask').sort((a, b) => a.price - b.price));
         setBids(parsed.filter((o) => o.type === 'bid').sort((a, b) => b.price - a.price));
       } catch (err: any) {
-        setError(err?.message || 'Failed to load orders');
+        setError(compactUiText(err?.message || 'Failed to load orders', 140));
         setAsks([]);
         setBids([]);
       } finally {

@@ -6,6 +6,7 @@ import Button from './Button';
 import TokenIcon from './TokenIcon';
 import { MOSS_CONFIG } from '../mossConfig';
 import { signOffchainOrder } from '../services/offchainOrders';
+import { compactUiText } from '../uiFeedback';
 
 interface TradeInterfaceProps {
   payToken: Token;
@@ -63,9 +64,16 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
     },
     {
       type: 'function',
-      name: 'registryTrusted',
+      name: 'isAppEnabled',
       stateMutability: 'view',
-      inputs: [],
+      inputs: [{ name: 'app', type: 'address' }],
+      outputs: [{ name: '', type: 'bool' }],
+    },
+    {
+      type: 'function',
+      name: 'canExecuteApp',
+      stateMutability: 'view',
+      inputs: [{ name: 'app', type: 'address' }],
       outputs: [{ name: '', type: 'bool' }],
     },
   ] as const;
@@ -73,27 +81,13 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   const LOGIC_REGISTRY_ABI = [
     {
       type: 'function',
-      name: 'getAppNFTByLogic',
+      name: 'isEntitled',
       stateMutability: 'view',
-      inputs: [{ name: 'logic', type: 'address' }],
-      outputs: [{ name: '', type: 'address' }],
-    },
-    {
-      type: 'function',
-      name: 'isSystemLogic',
-      stateMutability: 'view',
-      inputs: [{ name: 'logic', type: 'address' }],
+      inputs: [
+        { name: 'wallet', type: 'address' },
+        { name: 'app', type: 'address' },
+      ],
       outputs: [{ name: '', type: 'bool' }],
-    },
-  ] as const;
-
-  const ERC721_BALANCE_ABI = [
-    {
-      type: 'function',
-      name: 'balanceOf',
-      stateMutability: 'view',
-      inputs: [{ name: 'owner', type: 'address' }],
-      outputs: [{ name: '', type: 'uint256' }],
     },
   ] as const;
 
@@ -211,42 +205,38 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
         abi: ACCOUNT_VIEW_ABI,
         functionName: 'registry',
       })) as Address;
-      const trusted = (await publicClient.readContract({
+      if (!registry || registry === ZERO_ADDRESS) {
+        return { ok: false, reason: 'Registry not configured.', code: 'registry' };
+      }
+
+      const entitled = (await publicClient.readContract({
+        address: registry,
+        abi: LOGIC_REGISTRY_ABI,
+        functionName: 'isEntitled',
+        args: [wallet, peerDexLogic],
+      })) as boolean;
+      if (!entitled) {
+        return { ok: false, reason: 'PeerDex not installed. Install in Moss Store first.', code: 'not-installed' };
+      }
+
+      const enabled = (await publicClient.readContract({
         address: wallet,
         abi: ACCOUNT_VIEW_ABI,
-        functionName: 'registryTrusted',
-      })) as boolean;
-      if (!registry || registry === ZERO_ADDRESS) {
-        return { ok: false, reason: 'Registry not configured. Trust it in settings first.', code: 'registry' };
-      }
-      if (!trusted) {
-        return { ok: false, reason: 'Registry not trusted. Enable it in settings and try again.', code: 'trust' };
-      }
-      const isSystem = (await publicClient.readContract({
-        address: registry,
-        abi: LOGIC_REGISTRY_ABI,
-        functionName: 'isSystemLogic',
+        functionName: 'isAppEnabled',
         args: [peerDexLogic],
       })) as boolean;
-      if (isSystem) return { ok: true };
+      if (!enabled) {
+        return { ok: false, reason: 'PeerDex installed but not enabled. Enable it in Settings first.', code: 'not-enabled' };
+      }
 
-      const appNft = (await publicClient.readContract({
-        address: registry,
-        abi: LOGIC_REGISTRY_ABI,
-        functionName: 'getAppNFTByLogic',
+      const executable = (await publicClient.readContract({
+        address: wallet,
+        abi: ACCOUNT_VIEW_ABI,
+        functionName: 'canExecuteApp',
         args: [peerDexLogic],
-      })) as Address;
-      if (!appNft || appNft === ZERO_ADDRESS) {
-        return { ok: false, reason: 'PeerDex not registered in registry. Try again later.', code: 'register' };
-      }
-      const balance = (await publicClient.readContract({
-        address: appNft,
-        abi: ERC721_BALANCE_ABI,
-        functionName: 'balanceOf',
-        args: [wallet],
-      })) as bigint;
-      if (balance === 0n) {
-        return { ok: false, reason: 'PeerDex not installed. Install in Moss Store first.', code: 'not-installed' };
+      })) as boolean;
+      if (!executable) {
+        return { ok: false, reason: 'PeerDex enabled but currently blocked by wallet policy.', code: 'policy' };
       }
       return { ok: true };
     } catch {
@@ -377,9 +367,14 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
         setNeedsInstall(walletAccess.code === 'not-installed');
         setStatus({
           type: 'error',
-          text: walletAccess.code === 'not-installed' ? 'PeerDex not installed' : 'Unable to place order',
+          text:
+            walletAccess.code === 'not-installed'
+              ? 'PeerDex not installed'
+              : walletAccess.code === 'not-enabled'
+                ? 'PeerDex not enabled'
+                : 'Unable to place order',
         });
-        if (walletAccess.code !== 'not-installed') {
+        if (walletAccess.code !== 'not-installed' && walletAccess.code !== 'not-enabled') {
           console.warn(walletAccess.reason || 'PeerDex access check failed');
         }
         return;
@@ -538,7 +533,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
                     : 'text-indigo-200'
               }
             >
-              {status.text}
+              {compactUiText(status.text, 140)}
             </div>
           )}
           {needsInstall && (
@@ -852,7 +847,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
                     : 'text-indigo-200'
               }
             >
-              {reverseStatus.text}
+              {compactUiText(reverseStatus.text, 140)}
             </div>
           )}
           {reverseNeedsInstall && (

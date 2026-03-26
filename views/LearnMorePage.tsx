@@ -16,7 +16,7 @@ const steps = [
   {
     step: '03',
     title: 'Install PeerDex',
-    description: 'Open Moss Store and mint or install PeerDex to that Moss wallet. Without it, PeerDex actions stay blocked.',
+    description: 'Open Moss Store and install PeerDex to that Moss wallet, then enable it in Settings. Without it, PeerDex actions stay blocked.',
   },
   {
     step: '04',

@@ -3,6 +3,7 @@ import { useAccount, usePublicClient, useWriteContract } from 'wagmi';
 import { encodeFunctionData, formatUnits, getAddress } from 'viem';
 import { Market, Token } from '../types';
 import { MOSS_CONFIG } from '../mossConfig';
+import { compactUiText } from '../uiFeedback';
 
 type HistoryItem = {
   id: string;
@@ -68,19 +69,16 @@ const PEER_DEX_ABI = [
   },
 ] as const;
 
-const RUN_LOGIC_ABI = [
+const APP_RUNTIME_ABI = [
   {
     type: 'function',
-    name: 'runLogic',
-    stateMutability: 'nonpayable',
+    name: 'executeApp',
+    stateMutability: 'payable',
     inputs: [
-      { name: 'logic', type: 'address' },
+      { name: 'app', type: 'address' },
       { name: 'data', type: 'bytes' },
     ],
-    outputs: [
-      { name: 'success', type: 'bool' },
-      { name: 'result', type: 'bytes' },
-    ],
+    outputs: [{ name: 'result', type: 'bytes' }],
   },
 ] as const;
 
@@ -186,8 +184,8 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
 
       const txHash = await writeContractAsync({
         address: getAddress(account),
-        abi: RUN_LOGIC_ABI,
-        functionName: 'runLogic',
+        abi: APP_RUNTIME_ABI,
+        functionName: 'executeApp',
         args: [MOSS_CONFIG.CONTRACTS.peerDex, cancelData],
       });
 
@@ -463,7 +461,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
 
         setItems(parsed);
       } catch (err: any) {
-        setError(err?.message || 'Failed to load history');
+        setError(compactUiText(err?.message || 'Failed to load history', 140));
         setItems([]);
       } finally {
         setLoading(false);
@@ -497,13 +495,13 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
         {loading ? (
           <div className="text-center text-indigo-500 text-xs py-4">Loading...</div>
         ) : error ? (
-          <div className="text-center text-peer-pink text-xs py-4">{error}</div>
+          <div className="mx-auto max-w-[240px] break-words text-center text-peer-pink text-xs py-4">{compactUiText(error, 140)}</div>
         ) : rows.length === 0 ? (
           <div className="text-center text-indigo-500 text-xs py-4">{emptyText}</div>
         ) : (
           <div>
             {actionError && (
-              <div className="text-center text-peer-pink text-[10px] py-2">{actionError}</div>
+              <div className="mx-auto max-w-[240px] break-words text-center text-peer-pink text-[10px] py-2">{compactUiText(actionError, 120)}</div>
             )}
             {rows.map((row) => {
               const canCancel =

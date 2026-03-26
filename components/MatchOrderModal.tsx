@@ -5,6 +5,7 @@ import { Order, Token } from '../types';
 import Button from './Button';
 import { MOSS_CONFIG } from '../mossConfig';
 import { getTokenPermitNonce, signTokenPermit } from '../services/tokenPermit';
+import { compactUiText } from '../uiFeedback';
 
 const PEER_DEX_ABI = [
   {
@@ -55,19 +56,16 @@ const PEER_DEX_ABI = [
   },
 ] as const;
 
-const RUN_LOGIC_ABI = [
+const APP_RUNTIME_ABI = [
   {
     type: 'function',
-    name: 'runLogic',
-    stateMutability: 'nonpayable',
+    name: 'executeApp',
+    stateMutability: 'payable',
     inputs: [
-      { name: 'logic', type: 'address' },
+      { name: 'app', type: 'address' },
       { name: 'data', type: 'bytes' },
     ],
-    outputs: [
-      { name: 'success', type: 'bool' },
-      { name: 'result', type: 'bytes' },
-    ],
+    outputs: [{ name: 'result', type: 'bytes' }],
   },
 ] as const;
 
@@ -213,7 +211,6 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
             buyerWallet,
             asset: getAddress(asset),
             spender: getAddress(spender),
-            tokenManageLogic: MOSS_CONFIG.CONTRACTS.tokenManage,
             publicClient,
           });
           nonceCache.set(key, startNonce);
@@ -287,7 +284,6 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
           nonceOverride: permitNonce,
           deadline: permitDeadline,
           chainId: MOSS_CONFIG.CHAIN_ID,
-          tokenManageLogic: MOSS_CONFIG.CONTRACTS.tokenManage,
           publicClient,
           ownerProvider,
         });
@@ -312,31 +308,31 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
             signature as `0x${string}`,
           ],
         });
-        const runLogicCalldata = encodeFunctionData({
-          abi: RUN_LOGIC_ABI,
-          functionName: 'runLogic',
+        const executeAppCalldata = encodeFunctionData({
+          abi: APP_RUNTIME_ABI,
+          functionName: 'executeApp',
           args: [MOSS_CONFIG.CONTRACTS.peerDex, fillData],
         });
         if (canBatch) {
           batchCalls.push({
             target: normalizedOrder.makerWallet as `0x${string}`,
             value: 0n,
-            data: runLogicCalldata,
+            data: executeAppCalldata,
           });
         } else {
           const sameWallet = buyerWallet.toLowerCase() === normalizedOrder.makerWallet.toLowerCase();
           const tx = sameWallet
             ? await writeContractAsync({
                 address: buyerWallet,
-                abi: RUN_LOGIC_ABI,
-                functionName: 'runLogic',
+                abi: APP_RUNTIME_ABI,
+                functionName: 'executeApp',
                 args: [MOSS_CONFIG.CONTRACTS.peerDex, fillData],
               })
             : await writeContractAsync({
                 address: buyerWallet,
                 abi: MOSS_ACCOUNT_EXECUTE_ABI,
                 functionName: 'execute',
-                args: [normalizedOrder.makerWallet, 0n, runLogicCalldata],
+                args: [normalizedOrder.makerWallet, 0n, executeAppCalldata],
               });
 
           txHashes.push(tx as `0x${string}`);
@@ -481,7 +477,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
             <div
               className={`text-[11px] font-bold text-center ${status.type === 'success' ? 'text-peer-lime' : 'text-peer-pink'}`}
             >
-              {status.text}
+              {compactUiText(status.text, 120)}
             </div>
           )}
 
