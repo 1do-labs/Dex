@@ -9,6 +9,12 @@ import { MOSS_CONFIG } from '../mossConfig';
 import { compactUiText } from '../uiFeedback';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+const EXPLORER_BASE =
+  MOSS_CONFIG.CHAIN_ID === 11155111
+    ? 'https://sepolia.etherscan.io'
+    : MOSS_CONFIG.CHAIN_ID === 1
+      ? 'https://etherscan.io'
+      : null;
 
 const WETH_ABI = [
   {
@@ -49,7 +55,7 @@ const WrapView: React.FC = () => {
   const [mode, setMode] = useState<'wrap' | 'unwrap'>('wrap');
   const [amount, setAmount] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [status, setStatus] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [status, setStatus] = useState<{ type: 'success' | 'error' | 'info'; text: string; txHash?: `0x${string}` } | null>(null);
 
   const wethAddress = MOSS_CONFIG.CONTRACTS.weth;
   const hasWeth = Boolean(wethAddress && wethAddress !== ZERO_ADDRESS);
@@ -166,6 +172,7 @@ const WrapView: React.FC = () => {
       setStatus({
         type: 'success',
         text: `Confirmed in block ${receipt.blockNumber.toString()}.`,
+        txHash: txHash as `0x${string}`,
       });
       setAmount('');
       ethBalanceQuery.refetch();
@@ -280,16 +287,27 @@ const WrapView: React.FC = () => {
             )}
             {status && (
               <div className="p-3 bg-indigo-900/80 rounded-xl text-xs font-bold border-2 border-indigo-700 shadow-lg animate-fade-in break-words">
-                <div
-                  className={
-                    status.type === 'success'
-                      ? 'text-peer-lime'
-                      : status.type === 'error'
-                        ? 'text-peer-pink'
-                        : 'text-indigo-200'
-                  }
-                >
-                  {compactUiText(status.text, 140)}
+                <div className="flex items-center justify-between gap-3">
+                  <div
+                    className={
+                      status.type === 'success'
+                        ? 'min-w-0 text-peer-lime'
+                        : status.type === 'error'
+                          ? 'min-w-0 text-peer-pink'
+                          : 'min-w-0 text-indigo-200'
+                    }
+                  >
+                    {compactUiText(status.text, 140)}
+                  </div>
+                  {status.txHash && EXPLORER_BASE ? (
+                    <button
+                      type="button"
+                      onClick={() => window.open(`${EXPLORER_BASE}/tx/${status.txHash}`, '_blank', 'noopener,noreferrer')}
+                      className="shrink-0 rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-widest text-indigo-900 hover:bg-indigo-100"
+                    >
+                      View
+                    </button>
+                  ) : null}
                 </div>
               </div>
             )}

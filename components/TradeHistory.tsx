@@ -5,9 +5,17 @@ import { Market, Token } from '../types';
 import { MOSS_CONFIG } from '../mossConfig';
 import { compactUiText } from '../uiFeedback';
 
+const EXPLORER_BASE =
+  MOSS_CONFIG.CHAIN_ID === 11155111
+    ? 'https://sepolia.etherscan.io'
+    : MOSS_CONFIG.CHAIN_ID === 1
+      ? 'https://etherscan.io'
+      : null;
+
 type HistoryItem = {
   id: string;
   maker?: string;
+  txHash?: string;
   side: 'buy' | 'sell';
   role?: 'maker' | 'taker';
   price: number;
@@ -102,6 +110,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionTxHash, setActionTxHash] = useState<`0x${string}` | null>(null);
   const [cancelingId, setCancelingId] = useState<string | null>(null);
 
   const baseAddr = baseToken.address?.toLowerCase();
@@ -147,23 +156,28 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
   const handleCancel = async (row: HistoryItem) => {
     if (!account) return;
     if (!row.raw || !row.maker) {
+      setActionTxHash(null);
       setActionError('Missing order details');
       return;
     }
     if (!MOSS_CONFIG.CONTRACTS.peerDex || MOSS_CONFIG.CONTRACTS.peerDex === '0x0000000000000000000000000000000000000000') {
+      setActionTxHash(null);
       setActionError('PeerDex configuration missing');
       return;
     }
     if (!publicClient) {
+      setActionTxHash(null);
       setActionError('RPC not initialized');
       return;
     }
     if (row.maker.toLowerCase() !== account.toLowerCase()) {
+      setActionTxHash(null);
       setActionError('Not the order owner');
       return;
     }
 
     setActionError(null);
+    setActionTxHash(null);
     setCancelingId(row.id);
     try {
       const normalizedOrder = {
@@ -192,6 +206,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
       const receipt = await publicClient.waitForTransactionReceipt({
         hash: txHash as `0x${string}`,
       });
+      setActionTxHash(txHash as `0x${string}`);
 
       try {
         if (typeof window !== 'undefined') {
@@ -209,7 +224,8 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
       onAction?.();
       refreshItems();
     } catch (err: any) {
-      setActionError(err?.message || 'Cancel failed');
+      setActionTxHash(null);
+      setActionError(compactUiText(err?.shortMessage || err?.message || 'Cancel failed', 120));
     } finally {
       setCancelingId(null);
     }
@@ -312,6 +328,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
               parsed.push({
                 id,
                 maker: makerWallet,
+                txHash: item.txHash,
                 side: mySide,
                 role,
                 price: quoteAmt / baseAmt,
@@ -341,6 +358,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
               parsed.push({
                 id,
                 maker: makerWallet,
+                txHash: item.txHash,
                 side: mySide,
                 role,
                 price: quoteAmt / baseAmt,
@@ -503,6 +521,17 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
             {actionError && (
               <div className="mx-auto max-w-[240px] break-words text-center text-peer-pink text-[10px] py-2">{compactUiText(actionError, 120)}</div>
             )}
+            {!actionError && actionTxHash && EXPLORER_BASE ? (
+              <div className="mx-auto flex max-w-[240px] justify-center py-2">
+                <button
+                  type="button"
+                  onClick={() => window.open(`${EXPLORER_BASE}/tx/${actionTxHash}`, '_blank', 'noopener,noreferrer')}
+                  className="rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-widest text-indigo-900 hover:bg-indigo-100"
+                >
+                  View
+                </button>
+              </div>
+            ) : null}
             {rows.map((row) => {
               const canCancel =
                 showCancel &&
@@ -537,6 +566,15 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
                           {row.role}
                         </span>
                       )}
+                      {mode === 'trades' && row.txHash && EXPLORER_BASE ? (
+                        <button
+                          type="button"
+                          onClick={() => window.open(`${EXPLORER_BASE}/tx/${row.txHash}`, '_blank', 'noopener,noreferrer')}
+                          className="px-1.5 py-0.5 rounded border border-indigo-600 text-[9px] font-black uppercase tracking-wider text-indigo-200 hover:bg-indigo-800/60"
+                        >
+                          View
+                        </button>
+                      ) : null}
                       {canCancel && (
                         <button
                           onClick={() => handleCancel(row)}

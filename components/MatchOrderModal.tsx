@@ -1,11 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useAccount, usePublicClient, useWriteContract } from 'wagmi';
-import { encodeFunctionData, getAddress, parseUnits, erc20Abi } from 'viem';
+import { encodeAbiParameters, encodeFunctionData, getAddress, keccak256, parseUnits, erc20Abi, toHex } from 'viem';
 import { Order, Token } from '../types';
 import Button from './Button';
 import { MOSS_CONFIG } from '../mossConfig';
-import { getTokenPermitNonce, signTokenPermit } from '../services/tokenPermit';
 import { compactUiText } from '../uiFeedback';
+
+const EXPLORER_BASE =
+  MOSS_CONFIG.CHAIN_ID === 11155111
+    ? 'https://sepolia.etherscan.io'
+    : MOSS_CONFIG.CHAIN_ID === 1
+      ? 'https://etherscan.io'
+      : null;
 
 const PEER_DEX_ABI = [
   {
@@ -32,17 +38,6 @@ const PEER_DEX_ABI = [
           { name: 'amountIn', type: 'uint256' },
           { name: 'buyerWallet', type: 'address' },
           { name: 'recipient', type: 'address' },
-        ],
-      },
-      {
-        name: 'buyerPermit',
-        type: 'tuple',
-        components: [
-          { name: 'asset', type: 'address' },
-          { name: 'spender', type: 'address' },
-          { name: 'value', type: 'uint256' },
-          { name: 'deadline', type: 'uint256' },
-          { name: 'signature', type: 'bytes' },
         ],
       },
       { name: 'makerSignature', type: 'bytes' },
@@ -83,22 +78,23 @@ const MOSS_ACCOUNT_EXECUTE_ABI = [
   },
   {
     type: 'function',
-    name: 'executeBatch',
+    name: 'executeWithTokenPull',
     stateMutability: 'payable',
     inputs: [
-      {
-        name: 'calls',
-        type: 'tuple[]',
-        components: [
-          { name: 'target', type: 'address' },
-          { name: 'value', type: 'uint256' },
-          { name: 'data', type: 'bytes' },
-        ],
-      },
+      { name: 'target', type: 'address' },
+      { name: 'value', type: 'uint256' },
+      { name: 'data', type: 'bytes' },
+      { name: 'asset', type: 'address' },
+      { name: 'maxAmount', type: 'uint256' },
+      { name: 'callHash', type: 'bytes32' },
     ],
-    outputs: [],
+    outputs: [{ name: 'result', type: 'bytes' }],
   },
 ] as const;
+
+const FILL_SIGNED_PULL_TYPEHASH = keccak256(
+  toHex('PeerDexFillSignedPull(bytes32 orderHash,address buyerWallet,uint256 amountIn,address tokenOut,uint256 amountOut)')
+);
 
 interface MatchOrderModalProps {
   isOpen: boolean;
@@ -121,7 +117,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
 }) => {
   const [fillAmount, setFillAmount] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string; txHashes?: `0x${string}`[] } | null>(null);
   
   const { address: account } = useAccount();
   const publicClient = usePublicClient();
@@ -189,38 +185,10 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
       if (!account) throw new Error('Connect wallet first');
       
       const buyerWallet = getAddress(account);
-      const ownerProvider = (window as any).ethereum;
-      if (!ownerProvider) throw new Error('No wallet found');
       if (!publicClient) throw new Error('RPC not initialized');
 
-      const permitDeadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
       const fillTarget = parseFloat(fillAmount) || 0;
       if (!fillTarget) throw new Error('Fill amount too small');
-
-      const canBatch =
-        orders.length > 1 &&
-        orders.every((order) => {
-          if (!order.raw) return false;
-          return getAddress(order.raw.makerWallet).toLowerCase() !== buyerWallet.toLowerCase();
-        });
-      const nonceCache = new Map<string, bigint>();
-      const getNextPermitNonce = async (asset: string, spender: string) => {
-        const key = `${asset.toLowerCase()}:${spender.toLowerCase()}`;
-        if (!nonceCache.has(key)) {
-          const startNonce = await getTokenPermitNonce({
-            buyerWallet,
-            asset: getAddress(asset),
-            spender: getAddress(spender),
-            publicClient,
-          });
-          nonceCache.set(key, startNonce);
-        }
-        const next = nonceCache.get(key) || 0n;
-        nonceCache.set(key, next + 1n);
-        return next;
-      };
-
-      const batchCalls: { target: `0x${string}`; value: bigint; data: `0x${string}` }[] = [];
       const txHashes: `0x${string}`[] = [];
       let remainingBase = fillTarget;
       for (const order of orders) {
@@ -274,19 +242,26 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
         if (!MOSS_CONFIG.CONTRACTS.peerDex || MOSS_CONFIG.CONTRACTS.peerDex === '0x0000000000000000000000000000000000000000') {
           throw new Error('PeerDex configuration missing');
         }
-
-        const permitNonce = await getNextPermitNonce(normalizedOrder.tokenOut, normalizedOrder.makerWallet);
-        const { signature: permitSignature } = await signTokenPermit({
-          buyerWallet,
-          asset: normalizedOrder.tokenOut,
-          spender: normalizedOrder.makerWallet,
-          value: expectedOut,
-          nonceOverride: permitNonce,
-          deadline: permitDeadline,
-          chainId: MOSS_CONFIG.CHAIN_ID,
-          publicClient,
-          ownerProvider,
-        });
+        const pullHash = keccak256(
+          encodeAbiParameters(
+            [
+              { name: 'typehash', type: 'bytes32' },
+              { name: 'orderHash', type: 'bytes32' },
+              { name: 'buyerWallet', type: 'address' },
+              { name: 'amountIn', type: 'uint256' },
+              { name: 'tokenOut', type: 'address' },
+              { name: 'amountOut', type: 'uint256' },
+            ],
+            [
+              FILL_SIGNED_PULL_TYPEHASH,
+              order.orderHash as `0x${string}`,
+              buyerWallet,
+              contractFillAmount,
+              normalizedOrder.tokenOut,
+              expectedOut,
+            ],
+          ),
+        );
 
         const fillData = encodeFunctionData({
           abi: PEER_DEX_ABI,
@@ -298,13 +273,6 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
               buyerWallet,
               recipient: buyerWallet,
             },
-            {
-              asset: normalizedOrder.tokenOut,
-              spender: normalizedOrder.makerWallet,
-              value: expectedOut,
-              deadline: permitDeadline,
-              signature: permitSignature,
-            },
             signature as `0x${string}`,
           ],
         });
@@ -313,42 +281,16 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
           functionName: 'executeApp',
           args: [MOSS_CONFIG.CONTRACTS.peerDex, fillData],
         });
-        if (canBatch) {
-          batchCalls.push({
-            target: normalizedOrder.makerWallet as `0x${string}`,
-            value: 0n,
-            data: executeAppCalldata,
-          });
-        } else {
-          const sameWallet = buyerWallet.toLowerCase() === normalizedOrder.makerWallet.toLowerCase();
-          const tx = sameWallet
-            ? await writeContractAsync({
-                address: buyerWallet,
-                abi: APP_RUNTIME_ABI,
-                functionName: 'executeApp',
-                args: [MOSS_CONFIG.CONTRACTS.peerDex, fillData],
-              })
-            : await writeContractAsync({
-                address: buyerWallet,
-                abi: MOSS_ACCOUNT_EXECUTE_ABI,
-                functionName: 'execute',
-                args: [normalizedOrder.makerWallet, 0n, executeAppCalldata],
-              });
-
-          txHashes.push(tx as `0x${string}`);
-        }
-      }
-
-      if (canBatch) {
-        if (!batchCalls.length) throw new Error('No valid orders to fill');
         const tx = await writeContractAsync({
           address: buyerWallet,
           abi: MOSS_ACCOUNT_EXECUTE_ABI,
-          functionName: 'executeBatch',
-          args: [batchCalls],
+          functionName: 'executeWithTokenPull',
+          args: [normalizedOrder.makerWallet, 0n, executeAppCalldata, normalizedOrder.tokenOut, expectedOut, pullHash],
         });
         txHashes.push(tx as `0x${string}`);
-      } else if (!txHashes.length) {
+      }
+
+      if (!txHashes.length) {
         throw new Error('No valid orders to fill');
       }
 
@@ -382,9 +324,15 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
         onOrderPlaced();
       }
 
+      setStatus({
+        type: 'success',
+        text: txHashes.length > 1 ? `Submitted ${txHashes.length} transactions.` : 'Order submitted.',
+        txHashes,
+      });
+
     } catch (err: any) {
       console.error(err);
-      setStatus({ type: 'error', text: 'Fill failed' });
+      setStatus({ type: 'error', text: compactUiText(err?.shortMessage || err?.message || 'Fill failed', 120) });
     } finally {
       setIsProcessing(false);
     }
@@ -474,10 +422,26 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
           </div>
 
           {status && (
-            <div
-              className={`text-[11px] font-bold text-center ${status.type === 'success' ? 'text-peer-lime' : 'text-peer-pink'}`}
-            >
-              {compactUiText(status.text, 120)}
+            <div className="flex flex-col items-center gap-2">
+              <div
+                className={`text-[11px] font-bold text-center ${status.type === 'success' ? 'text-peer-lime' : 'text-peer-pink'}`}
+              >
+                {compactUiText(status.text, 120)}
+              </div>
+              {status.txHashes?.length && EXPLORER_BASE ? (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {status.txHashes.map((hash, index) => (
+                    <button
+                      key={hash}
+                      type="button"
+                      onClick={() => window.open(`${EXPLORER_BASE}/tx/${hash}`, '_blank', 'noopener,noreferrer')}
+                      className="rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-widest text-indigo-900 hover:bg-indigo-100"
+                    >
+                      {status.txHashes!.length > 1 ? `View ${index + 1}` : 'View'}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
           )}
 

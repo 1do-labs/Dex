@@ -6,6 +6,13 @@ import { useAccount, usePublicClient } from 'wagmi';
 import { encodeAbiParameters, encodeFunctionData, getAddress, isAddress } from 'viem';
 import { MOSS_CONFIG } from '../mossConfig';
 
+const EXPLORER_BASE =
+  MOSS_CONFIG.CHAIN_ID === 11155111
+    ? 'https://sepolia.etherscan.io'
+    : MOSS_CONFIG.CHAIN_ID === 1
+      ? 'https://etherscan.io'
+      : null;
+
 const FACTORY_ABI = [
   {
     type: 'function',
@@ -38,6 +45,7 @@ export default function ConnectWallet({ className }: { className?: string }) {
   const [owner, setOwner] = useState<string | null>(null);
   const [scwExists, setScwExists] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const [createTxHash, setCreateTxHash] = useState<`0x${string}` | null>(null);
   useEffect(() => { setMounted(true); }, []);
 
   const isMoss = connector?.id === 'moss-scw';
@@ -95,6 +103,7 @@ export default function ConnectWallet({ className }: { className?: string }) {
   const onCreate = async () => {
     if (!mounted || !owner || busy || wrongNetwork || !publicClient) return;
     setBusy(true);
+    setCreateTxHash(null);
     try {
       const ownersBytes = [
         encodeAbiParameters([{ type: 'address' }], [owner]),
@@ -118,6 +127,7 @@ export default function ConnectWallet({ className }: { className?: string }) {
         ],
       })) as `0x${string}`;
       await publicClient.waitForTransactionReceipt({ hash: txHash });
+      setCreateTxHash(txHash);
 
       const addr = await publicClient.readContract({
         address: MOSS_CONFIG.CONTRACTS.factory,
@@ -136,22 +146,33 @@ export default function ConnectWallet({ className }: { className?: string }) {
 
   return (
     <div className={className}>
-      <div className="flex items-center gap-2">
-        {mounted && isMoss && scwExists === false && !wrongNetwork ? (
+      <div className="flex flex-col items-start gap-2">
+        <div className="flex items-center gap-2">
+          {mounted && isMoss && scwExists === false && !wrongNetwork ? (
+            <button
+              onClick={onCreate}
+              disabled={busy}
+              className="px-4 py-2 text-sm font-semibold text-white rounded-full bg-peer-pink hover:opacity-90 transition-colors disabled:opacity-60"
+              title="Create your Moss wallet"
+            >
+              {busy ? 'Creating…' : 'Create Moss Wallet'}
+            </button>
+          ) : null}
+          <ConnectButton
+            chainStatus={{ smallScreen: 'icon', largeScreen: 'full' }}
+            accountStatus={{ smallScreen: 'avatar', largeScreen: 'full' }}
+            showBalance={{ smallScreen: false, largeScreen: true }}
+          />
+        </div>
+        {createTxHash && EXPLORER_BASE ? (
           <button
-            onClick={onCreate}
-            disabled={busy}
-            className="px-4 py-2 text-sm font-semibold text-white rounded-full bg-peer-pink hover:opacity-90 transition-colors disabled:opacity-60"
-            title="Create your Moss wallet"
+            type="button"
+            onClick={() => window.open(`${EXPLORER_BASE}/tx/${createTxHash}`, '_blank', 'noopener,noreferrer')}
+            className="rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-widest text-indigo-900 hover:bg-indigo-100"
           >
-            {busy ? 'Creating…' : 'Create Moss Wallet'}
+            View
           </button>
         ) : null}
-        <ConnectButton
-          chainStatus={{ smallScreen: 'icon', largeScreen: 'full' }}
-          accountStatus={{ smallScreen: 'avatar', largeScreen: 'full' }}
-          showBalance={{ smallScreen: false, largeScreen: true }}
-        />
       </div>
     </div>
   );

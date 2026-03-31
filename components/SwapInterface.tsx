@@ -6,7 +6,7 @@ import Button from './Button';
 import TokenIcon from './TokenIcon';
 import { MOSS_CONFIG } from '../mossConfig';
 import { signOffchainOrder } from '../services/offchainOrders';
-import { compactUiText } from '../uiFeedback';
+import { compactUiText, normalizeUiError } from '../uiFeedback';
 
 interface TradeInterfaceProps {
   payToken: Token;
@@ -372,7 +372,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
               ? 'PeerDex not installed'
               : walletAccess.code === 'not-enabled'
                 ? 'PeerDex not enabled'
-                : 'Unable to place order',
+                : normalizeUiError(walletAccess.reason, 'Unable to place order'),
         });
         if (walletAccess.code !== 'not-installed' && walletAccess.code !== 'not-enabled') {
           console.warn(walletAccess.reason || 'PeerDex access check failed');
@@ -449,21 +449,21 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
                  setStatus({ type: 'success', text: 'Order placed' });
              } else {
                  console.warn(`Order failed: ${data.error || 'Unknown error'}`);
-                 setStatus({ type: 'error', text: 'Order failed' });
+                 setStatus({ type: 'error', text: normalizeUiError(data?.error, 'Order failed') });
              }
          } catch (e: any) {
              console.error(e);
-             setStatus({ type: 'error', text: 'Order failed' });
+             setStatus({ type: 'error', text: normalizeUiError(e?.shortMessage || e?.message, 'Order failed') });
          }
       } else {
-        setStatus({ type: 'success', text: 'Order signed' });
+        setStatus({ type: 'success', text: 'Order signed locally' });
       }
 
       onClear();
     } catch (err: any) {
       console.error(err);
       setNeedsInstall(false);
-      setStatus({ type: 'error', text: 'Action failed' });
+      setStatus({ type: 'error', text: normalizeUiError(err?.shortMessage || err?.message, 'Action failed') });
     } finally {
       setProcessing(false);
     }
