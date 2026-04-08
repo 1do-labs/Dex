@@ -1,6 +1,12 @@
-import { prisma } from '@/server/prisma';
 import { NextRequest, NextResponse } from 'next/server';
-import { getAddress, isAddress } from 'viem';
+import { prisma } from '@/server/prisma';
+import {
+  applyDirectionalFilters,
+  buildPairFilters,
+  mapTradeToApi,
+  normalizeAddress,
+  normalizeHex,
+} from '@/server/peerdex-order-store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -9,6 +15,15 @@ const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET,OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
+};
+
+const parseOptionalAddress = (value: string | null) => {
+  if (!value) return null;
+  try {
+    return normalizeAddress(value);
+  } catch {
+    return null;
+  }
 };
 
 export async function OPTIONS() {
@@ -25,113 +40,72 @@ export async function GET(req: NextRequest) {
     const participantRaw = searchParams.get('participant');
     const tokenInRaw = searchParams.get('tokenIn');
     const tokenOutRaw = searchParams.get('tokenOut');
+    const pairTokenARaw = searchParams.get('pairTokenA');
+    const pairTokenBRaw = searchParams.get('pairTokenB');
     const logicRaw = searchParams.get('logic');
     const cursor = searchParams.get('cursor') || undefined;
-    const limit = Math.min(
-      Math.max(Number(searchParams.get('limit') || 20), 1),
-      50,
-    );
+    const limit = Math.min(Math.max(Number(searchParams.get('limit') || 20), 1), 50);
 
-    const validStatuses = new Set(['open', 'partial', 'filled', 'cancelled', 'expired']);
-    const useStatusFilter = statusRaw !== 'all' && statusRaw !== 'any';
-    if (useStatusFilter && !validStatuses.has(statusRaw)) {
+    const validStatuses = new Set(['all', 'any', 'filled', 'open', 'cancelled', 'expired']);
+    if (!validStatuses.has(statusRaw)) {
       return NextResponse.json({ error: 'Invalid status' }, { status: 400, headers: corsHeaders });
     }
-
-    const orderFilters: Record<string, unknown> = {};
-    if (useStatusFilter) {
-      orderFilters.status = statusRaw;
-    }
-    if (chainIdRaw) {
-      const parsed = Number(chainIdRaw);
-      if (!Number.isInteger(parsed)) {
-        return NextResponse.json({ error: 'Invalid chainId' }, { status: 400, headers: corsHeaders });
-      }
-      orderFilters.chainId = parsed;
-    }
-    if (makerRaw) {
-      if (!isAddress(makerRaw)) {
-        return NextResponse.json({ error: 'Invalid maker' }, { status: 400, headers: corsHeaders });
-      }
-      orderFilters.maker = getAddress(makerRaw);
-    }
-    if (tokenInRaw) {
-      if (!isAddress(tokenInRaw)) {
-        return NextResponse.json({ error: 'Invalid tokenIn' }, { status: 400, headers: corsHeaders });
-      }
-      orderFilters.tokenIn = getAddress(tokenInRaw);
-    }
-    if (tokenOutRaw) {
-      if (!isAddress(tokenOutRaw)) {
-        return NextResponse.json({ error: 'Invalid tokenOut' }, { status: 400, headers: corsHeaders });
-      }
-      orderFilters.tokenOut = getAddress(tokenOutRaw);
-    }
-    if (logicRaw) {
-      if (!isAddress(logicRaw)) {
-        return NextResponse.json({ error: 'Invalid logic' }, { status: 400, headers: corsHeaders });
-      }
-      orderFilters.logic = getAddress(logicRaw);
+    if (statusRaw === 'open' || statusRaw === 'cancelled' || statusRaw === 'expired') {
+      return NextResponse.json({ data: [], nextCursor: null }, { headers: corsHeaders });
     }
 
-    const tradeFilters: Record<string, unknown> = {};
-    if (fillerRaw) {
-      if (!isAddress(fillerRaw)) {
-        return NextResponse.json({ error: 'Invalid filler' }, { status: 400, headers: corsHeaders });
-      }
-      tradeFilters.filler = getAddress(fillerRaw);
+    const chainId = chainIdRaw ? Number(chainIdRaw) : null;
+    if (chainIdRaw && !Number.isInteger(chainId)) {
+      return NextResponse.json({ error: 'Invalid chainId' }, { status: 400, headers: corsHeaders });
     }
-    if (participantRaw) {
-      if (!isAddress(participantRaw)) {
-        return NextResponse.json({ error: 'Invalid participant' }, { status: 400, headers: corsHeaders });
-      }
-      const participant = getAddress(participantRaw);
-      tradeFilters.OR = [
-        { filler: participant },
-        { order: { maker: participant } },
-      ];
+
+    const maker = parseOptionalAddress(makerRaw);
+    const filler = parseOptionalAddress(fillerRaw);
+    const participant = parseOptionalAddress(participantRaw);
+    const tokenIn = tokenInRaw ? parseOptionalAddress(tokenInRaw) : null;
+    const tokenOut = tokenOutRaw ? parseOptionalAddress(tokenOutRaw) : null;
+    const logic = parseOptionalAddress(logicRaw);
+    const pairTokenA = pairTokenARaw ? parseOptionalAddress(pairTokenARaw) : null;
+    const pairTokenB = pairTokenBRaw ? parseOptionalAddress(pairTokenBRaw) : null;
+
+    if ((makerRaw && !maker) || (fillerRaw && !filler) || (participantRaw && !participant) || (tokenInRaw && !tokenIn) || (tokenOutRaw && !tokenOut) || (logicRaw && !logic) || (pairTokenARaw && !pairTokenA) || (pairTokenBRaw && !pairTokenB) || ((pairTokenARaw && !pairTokenBRaw) || (!pairTokenARaw && pairTokenBRaw))) {
+      return NextResponse.json({ error: 'Invalid query parameter' }, { status: 400, headers: corsHeaders });
     }
-    if (Object.keys(orderFilters).length > 0) {
-      tradeFilters.order = orderFilters;
+
+    const filters: Record<string, unknown> = {};
+    if (chainId !== null) {
+      filters.chainId = chainId;
+    }
+    if (maker) {
+      filters.maker = maker;
+    }
+    if (filler) {
+      filters.filler = filler;
+    }
+    if (participant) {
+      filters.OR = [{ maker: participant }, { filler: participant }];
+    }
+    if (logic) {
+      filters.logic = logic;
+    }
+    if (pairTokenA && pairTokenB) {
+      Object.assign(filters, buildPairFilters(pairTokenA, pairTokenB));
+    } else {
+      applyDirectionalFilters(filters, tokenIn, tokenOut);
     }
 
     const trades = await prisma.trade.findMany({
-      where: tradeFilters,
-      include: { order: true },
-      orderBy: [
-        { createdAt: 'desc' },
-        { id: 'desc' },
-      ],
+      where: filters,
+      orderBy: [{ createdAt: 'desc' }, { orderHash: 'desc' }],
       take: limit,
       skip: cursor ? 1 : 0,
-      cursor: cursor ? { id: cursor } : undefined,
+      cursor: cursor ? { orderHash: normalizeHex(cursor) } : undefined,
     });
-
-    const nextCursor = trades.length === limit ? trades[trades.length - 1].id : null;
 
     return NextResponse.json(
       {
-        data: trades.map((t) => ({
-          id: t.id,
-          orderId: t.orderId,
-          orderHash: `0x${Buffer.from(t.order.orderHash).toString('hex')}`,
-          maker: t.order.maker,
-          filler: t.filler,
-          chainId: t.order.chainId,
-          logic: t.order.logic,
-          tokenIn: t.order.tokenIn,
-          tokenOut: t.order.tokenOut,
-          amountIn: t.order.amountIn.toString(),
-          amountOut: t.order.amountOut.toString(),
-          expiry: t.order.expiry.toString(),
-          nonce: t.order.nonce,
-          status: t.order.status,
-          fillIn: t.fillIn.toString(),
-          fillOut: t.fillOut.toString(),
-          txHash: t.txHash,
-          createdAt: t.createdAt,
-        })),
-        nextCursor,
+        data: trades.map(mapTradeToApi),
+        nextCursor: trades.length === limit ? trades[trades.length - 1].orderHash : null,
       },
       { headers: corsHeaders },
     );

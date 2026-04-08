@@ -3,9 +3,9 @@ export interface Token {
   name: string;
   address?: string;
   decimals?: number;
-  color: string; // Tailwind bg color class
-  textColor: string; // Tailwind text color
-  icon?: string; // Emoji or URL
+  color: string;
+  textColor: string;
+  icon?: string;
 }
 
 export interface Market {
@@ -13,19 +13,19 @@ export interface Market {
   base: Token;
   quote: Token;
   price: number;
-  change: number; // Percentage change
+  change: number;
 }
 
 export interface Order {
   id: string;
-  maker: string; // Wallet address
+  maker: string;
+  orderHash?: string;
   price: number;
   amount: number;
   total: number;
   type: 'bid' | 'ask';
-  signature?: string;
+  signature?: string | { signature?: string };
   raw?: {
-    makerWallet: string;
     tokenIn: string;
     tokenOut: string;
     amountIn: string;

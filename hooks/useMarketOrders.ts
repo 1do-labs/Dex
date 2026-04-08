@@ -1,0 +1,184 @@
+import { useEffect, useMemo, useState } from 'react';
+import { formatUnits, getAddress } from 'viem';
+import { MOSS_CONFIG } from '../mossConfig';
+import { normalizeUiError } from '../uiFeedback';
+import type { Order, Token } from '../types';
+
+type UseMarketOrdersParams = {
+  baseToken: Token;
+  quoteToken: Token;
+  refreshTrigger?: number;
+};
+
+type UseMarketOrdersResult = {
+  asks: Order[];
+  bids: Order[];
+  bestAsk: number | null;
+  bestBid: number | null;
+  loading: boolean;
+  error: string | null;
+};
+
+export function useMarketOrders({
+  baseToken,
+  quoteToken,
+  refreshTrigger = 0,
+}: UseMarketOrdersParams): UseMarketOrdersResult {
+  const [asks, setAsks] = useState<Order[]>([]);
+  const [bids, setBids] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+
+    const fetchOrders = async () => {
+      const baseAddr = baseToken.address?.toLowerCase();
+      const quoteAddr = quoteToken.address?.toLowerCase();
+      const baseDecimals = baseToken.decimals ?? 18;
+      const quoteDecimals = quoteToken.decimals ?? 18;
+
+      if (!baseAddr || !quoteAddr) {
+        if (!cancelled) {
+          setAsks([]);
+          setBids([]);
+          setError(null);
+          setLoading(false);
+        }
+        return;
+      }
+
+      setLoading(true);
+      setError(null);
+
+      try {
+        const baseUrl = new URL(
+          MOSS_CONFIG.OFFCHAIN_API,
+          typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
+        );
+
+        const url = new URL(baseUrl.toString());
+        url.searchParams.set('status', 'open');
+        url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
+        if (
+          MOSS_CONFIG.CONTRACTS.peerDex &&
+          MOSS_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000'
+        ) {
+          url.searchParams.set('logic', MOSS_CONFIG.CONTRACTS.peerDex);
+        }
+        url.searchParams.set('pairTokenA', getAddress(baseToken.address));
+        url.searchParams.set('pairTokenB', getAddress(quoteToken.address));
+
+        const res = await fetch(url.toString(), {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json?.error || `HTTP ${res.status}`);
+        }
+        const data = Array.isArray(json?.data) ? json.data : [];
+
+        const parsed: Order[] = [];
+        for (const item of data) {
+          const amountIn = BigInt(item.amountIn ?? 0);
+          const amountOut = BigInt(item.amountOut ?? 0);
+          const tokenIn = String(item.tokenIn || '').toLowerCase();
+          const tokenOut = String(item.tokenOut || '').toLowerCase();
+          const signature =
+            typeof item.signature === 'string' ? item.signature : item.signature?.signature;
+          const raw = {
+            tokenIn: item.tokenIn,
+            tokenOut: item.tokenOut,
+            amountIn: amountIn.toString(),
+            amountOut: amountOut.toString(),
+            expiry: item.expiry ?? '0',
+            nonce: item.nonce ?? '0',
+          };
+
+          if (tokenIn === baseAddr && tokenOut === quoteAddr) {
+            const baseAmt = Number(formatUnits(amountIn, baseDecimals));
+            const quoteAmt = Number(formatUnits(amountOut, quoteDecimals));
+            if (!baseAmt || !quoteAmt) {
+              continue;
+            }
+            parsed.push({
+              id: item.orderHash || item.id,
+              maker: item.maker,
+              orderHash: item.orderHash,
+              price: quoteAmt / baseAmt,
+              amount: baseAmt,
+              total: quoteAmt,
+              type: 'ask',
+              signature,
+              raw,
+            });
+            continue;
+          }
+
+          if (tokenIn === quoteAddr && tokenOut === baseAddr) {
+            const baseAmt = Number(formatUnits(amountOut, baseDecimals));
+            const quoteAmt = Number(formatUnits(amountIn, quoteDecimals));
+            if (!baseAmt || !quoteAmt) {
+              continue;
+            }
+            parsed.push({
+              id: item.orderHash || item.id,
+              maker: item.maker,
+              orderHash: item.orderHash,
+              price: quoteAmt / baseAmt,
+              amount: baseAmt,
+              total: quoteAmt,
+              type: 'bid',
+              signature,
+              raw,
+            });
+          }
+        }
+
+        if (!cancelled) {
+          setAsks(parsed.filter((order) => order.type === 'ask').sort((a, b) => a.price - b.price));
+          setBids(parsed.filter((order) => order.type === 'bid').sort((a, b) => b.price - a.price));
+        }
+      } catch (err: any) {
+        if (controller.signal.aborted) {
+          return;
+        }
+        if (!cancelled) {
+          setError(normalizeUiError(err?.message, 'Failed to load orders', 140));
+          setAsks([]);
+          setBids([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void fetchOrders();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [
+    baseToken.address,
+    baseToken.decimals,
+    quoteToken.address,
+    quoteToken.decimals,
+    refreshTrigger,
+  ]);
+
+  const bestAsk = useMemo(() => (asks.length ? asks[0].price : null), [asks]);
+  const bestBid = useMemo(() => (bids.length ? bids[0].price : null), [bids]);
+
+  return {
+    asks,
+    bids,
+    bestAsk,
+    bestBid,
+    loading,
+    error,
+  };
+}

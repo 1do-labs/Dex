@@ -1,18 +1,18 @@
 # PeerDex - Gemini Context
 
 ## Project Overview
-**PeerDex** is a decentralized exchange (DEX) featuring an on-chain orderbook trading mechanism. It is built as a **Next.js** application with a "playful, block-themed" aesthetic.
+**PeerDex** is a standalone frontend + off-chain order relay for the current Moss PeerDex contract flow. It is built as a **Next.js** application with a playful block-themed aesthetic, but its runtime model is now aligned to the latest Moss ERC-7702 wallet architecture.
 
 - **Type:** Web3 DApp / DEX
 - **Framework:** Next.js 15 (App Router)
 - **Language:** TypeScript
 - **Styling:** Tailwind CSS (configured in `tailwind.config.mjs`)
-- **Web3 Stack:** 
+- **Web3 Stack:**
     - `wagmi` / `viem` for Ethereum interactions
-    - `ethers` (v6)
     - `@rainbow-me/rainbowkit` for wallet connection
-    - `@moss-labs/scw-connector` & `@mossdapp/sdk` for Moss ecosystem integration
+    - injected wallet flow only; no custom SCW connector remains
 - **State Management:** `@tanstack/react-query` + React Hooks
+- **Storage/API:** Prisma + Next API routes for off-chain order relay and sync
 
 ## Architecture & Directory Structure
 
@@ -26,11 +26,13 @@ The project follows a standard Next.js App Router structure with specific folder
 - **`components/`**: Reusable UI components (e.g., `Button.tsx`, `Card.tsx`, `Header.tsx`, `OrderBook.tsx`, `SwapInterface.tsx`).
 - **`views/`**: Complex page views logic (e.g., `TradingView.tsx`, `LandingPage.tsx`). State tends to live here.
 - **`providers/`**: Context providers (e.g., `Web3Provider.tsx`).
-- **`services/`**: Logic for off-chain interactions (e.g., `offchainOrders.ts` for handling order signatures).
+- **`services/`**: Logic for off-chain interactions (e.g., `offchainOrders.ts` for EIP-712 order signing).
+- **`prisma/`**: Off-chain order storage schema and migrations.
+- **`app/api/peerdex/*`**: Order ingest, history, sync, and webhook handlers.
 - **`constants.ts`**: application constants.
 - **`types.ts`**: Centralized TypeScript definitions.
-- **`mossConfig.ts`**: Configuration for Smart Contract addresses (Sepolia) and RPC endpoints.
-- **`web3.ts`**: Web3 utility functions.
+- **`mossConfig.ts`**: Configuration for current Sepolia contracts and RPC endpoints.
+- **`web3.ts`**: wagmi config.
 
 ## Key Configuration (`mossConfig.ts`)
 
@@ -38,10 +40,46 @@ This file handles environment-specific settings, primarily targeting the **Sepol
 
 - **RPC_URL**: Defaults to Alchemy Sepolia or uses `NEXT_PUBLIC_SEPOLIA_RPC_URL`.
 - **Contracts**: Contains addresses for:
-    - `PeerDex` (Exchange logic)
-    - `MossAccountOS` components (Factory, Implementation)
-    - Test Tokens (`TestUSDC`, `TestUSDT`)
-- **Environment Variables**: Prefixed with `NEXT_PUBLIC_` or `VITE_`.
+    - `Moss7702Implementation`
+    - `LogicRegistry`
+    - `PeerDex`
+    - Test tokens (`TestUSDC`, `TestUSDT`, `TestWETH`)
+- **Environment Variables**: Prefixed with `NEXT_PUBLIC_` or `VITE_`; server-side sync also uses Alchemy and Prisma env vars.
+
+## Current Runtime Model
+
+- The connected address is the trading wallet address itself.
+- No in-app smart-wallet creation flow exists anymore.
+- PeerDex availability is determined by:
+  - wallet bytecode exists
+  - `LogicRegistry.isEntitled(address(0), PeerDex)` returns true
+  - `wallet.isAppEnabled(PeerDex)` returns true
+- Trade settlement is executed through the wallet runtime.
+
+## Current Order Model
+
+- Signed order type:
+  - `tokenIn`
+  - `tokenOut`
+  - `amountIn`
+  - `amountOut`
+  - `expiry`
+  - `nonce`
+- `maker` is outside the signed struct and is used as `verifyingContract`.
+- `orderHash` is the EIP-712 digest.
+- The current app is **full-fill-only**. No partial fill logic remains in storage or UI.
+
+## Sync / Storage Model
+
+- `OrderStatus` is only `open | filled | cancelled | expired`.
+- On-chain sync listens for:
+  - `SignedOrderFilled(bytes32 indexed orderHash, address indexed buyer)`
+  - `SignedOrderCancelled(bytes32 indexed orderHash)`
+- Prisma models are:
+  - `Order`
+  - `Trade`
+  - `Cancellation`
+  - `SyncState`
 
 ## Development Workflow
 
@@ -51,6 +89,8 @@ npm install
 npm run dev   # Starts server at http://localhost:3000
 npm run build # Production build
 npm run start # Start production server
+npx prisma migrate deploy
+npx prisma generate
 ```
 
 ### 2. Coding Conventions
@@ -59,11 +99,17 @@ npm run start # Start production server
 - **State:** Keep state local to `views/` or `components/` where possible. Use React Query for server state.
 - **Web3:** Use `wagmi` hooks for blockchain interaction. Handle errors gracefully.
 - **Formatting:** 2-space indentation.
+- **Architecture discipline:** Do not reintroduce old factory / SCW / partial-fill assumptions.
 
 ### 3. Contribution Guidelines
 - **Commits:** Follow Conventional Commits (e.g., `feat: add order validation`, `fix: update token allowance`).
-- **Testing:** Primarily manual verification. Ensure the app builds and basic flows (connect wallet, swap, view orderbook) work.
+- **Testing:** Primarily manual verification. Ensure the app builds and the core flows work:
+  - connect injected wallet
+  - wallet passes 7702 + entitlement + app-enabled checks
+  - sign and POST an order
+  - read it back through `/api/peerdex/orders`
+  - sync on-chain events through `/api/peerdex/sync`
 
 ## Distinctive Features
 - **UI:** Block-themed, "Hyper-Industrial" aesthetic with dark mode and acid green accents.
-- **Orderbook:** On-chain/Off-chain hybrid model (implied by `offchainOrders.ts` and `OrderBook.tsx`).
+- **Orderbook:** Off-chain signed order relay with on-chain wallet settlement.

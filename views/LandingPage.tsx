@@ -14,14 +14,14 @@ const LandingPage: React.FC = () => {
       <section className="flex flex-col lg:flex-row items-center gap-10 md:gap-16">
         <div className="flex-1 text-center lg:text-left space-y-6 md:space-y-8 order-2 lg:order-1">
           <div className="inline-block px-4 py-1.5 bg-indigo-900/50 border-2 border-indigo-700 rounded-full text-peer-cyan font-black text-xs md:text-sm uppercase tracking-widest animate-fade-in">
-             ✨ Off-Chain Orders, On-Chain Settlement
+             ✨ Intent Trading, Moss 7702 Settlement
           </div>
           <h1 className="text-4xl sm:text-6xl md:text-8xl font-black leading-tight tracking-tighter text-white drop-shadow-2xl">
             SIGN FAST. <br className="hidden sm:block"/>
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-peer-pink via-peer-cyan to-peer-lime">SETTLE YOUR WAY.</span>
           </h1>
           <p className="text-base md:text-xl text-indigo-200 font-bold max-w-xl mx-auto lg:mx-0 opacity-80 leading-relaxed px-4 sm:px-0">
-            Post signed orders off-chain with zero gas, then settle on-chain from your own wallet.
+            PeerDex is an intent-based exchange: makers sign EIP-712 intents off-chain with zero gas, and buyers settle them on-chain through their own 7702-activated wallet.
           </p>
           <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
             <Link href="/trade/WETH-USDC" className={`w-full sm:w-auto ${primaryLinkClass}`}>
@@ -68,7 +68,7 @@ const LandingPage: React.FC = () => {
         <div className="flex justify-between items-end px-2 sm:px-0">
           <div className="space-y-1 md:space-y-2">
             <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tight">Trending Markets</h2>
-            <p className="text-indigo-400 font-bold text-xs md:text-sm">Try the signed-order flow live</p>
+            <p className="text-indigo-400 font-bold text-xs md:text-sm">Try the intent flow live</p>
           </div>
           <Link href="/trade/WETH-USDC" className="text-peer-cyan font-black text-sm hover:underline">View All Markets →</Link>
         </div>
@@ -106,18 +106,18 @@ const LandingPage: React.FC = () => {
       <section className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8 pb-10 md:pb-20">
          <div className="bg-indigo-900/30 p-6 md:p-8 rounded-3xl border-4 border-indigo-800 space-y-3 md:space-y-4">
             <div className="w-12 h-12 md:w-14 md:h-14 bg-peer-pink rounded-xl md:rounded-2xl flex items-center justify-center text-2xl md:text-3xl shadow-lg">🧾</div>
-            <h3 className="text-xl md:text-2xl font-black">Signed Orders</h3>
-            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">Create EIP-712 orders off-chain and post with zero gas.</p>
+            <h3 className="text-xl md:text-2xl font-black">Signed Intents</h3>
+            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">Makers sign six-field EIP-712 intents off-chain and relay them without paying gas up front.</p>
          </div>
          <div className="bg-indigo-900/30 p-6 md:p-8 rounded-3xl border-4 border-indigo-800 space-y-3 md:space-y-4">
             <div className="w-12 h-12 md:w-14 md:h-14 bg-peer-cyan rounded-xl md:rounded-2xl flex items-center justify-center text-2xl md:text-3xl shadow-lg">⚡</div>
-            <h3 className="text-xl md:text-2xl font-black">Fast Market Flow</h3>
-            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">Get instant book updates with on-chain execution.</p>
+            <h3 className="text-xl md:text-2xl font-black">On-Chain Full Fill</h3>
+            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">Nothing settles when the maker posts an intent. The chain is touched only when a buyer fills it, and current settlement is intentionally full-fill-only.</p>
          </div>
          <div className="bg-indigo-900/30 p-6 md:p-8 rounded-3xl border-4 border-indigo-800 space-y-3 md:space-y-4">
             <div className="w-12 h-12 md:w-14 md:h-14 bg-peer-lime rounded-xl md:rounded-2xl flex items-center justify-center text-2xl md:text-3xl shadow-lg">💧</div>
-            <h3 className="text-xl md:text-2xl font-black">Self-Custody</h3>
-            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">Keep funds in wallet until execution.</p>
+            <h3 className="text-xl md:text-2xl font-black">7702 Self-Custody</h3>
+            <p className="text-indigo-300 font-bold text-sm md:text-base leading-relaxed">PeerDex is not an AMM pool. Assets stay in wallets and move only during runtime execution against a signed intent.</p>
          </div>
       </section>
 

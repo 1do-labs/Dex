@@ -1,12 +1,6 @@
-import {
-  Address,
-  encodeAbiParameters,
-  getAddress,
-  hashTypedData,
-} from 'viem';
+import { Address, getAddress, hashTypedData } from 'viem';
 
 const SIGNED_ORDER_TYPE_FIELDS = [
-  { name: 'makerWallet', type: 'address' },
   { name: 'tokenIn', type: 'address' },
   { name: 'tokenOut', type: 'address' },
   { name: 'amountIn', type: 'uint256' },
@@ -27,17 +21,17 @@ export const SIGNED_ORDER_TYPES = {
 
 const SIGNED_ORDER_PRIMARY_TYPE = 'SignedOrder' as const;
 
-const normalizeTypedDataValue = (val: unknown): unknown => {
-  if (typeof val === 'bigint') return val.toString();
-  if (Array.isArray(val)) return val.map((item) => normalizeTypedDataValue(item));
-  if (val && typeof val === 'object') {
+const normalizeTypedDataValue = (value: unknown): unknown => {
+  if (typeof value === 'bigint') return value.toString();
+  if (Array.isArray(value)) return value.map((item) => normalizeTypedDataValue(item));
+  if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
-    Object.entries(val as Record<string, unknown>).forEach(([key, value]) => {
-      out[key] = normalizeTypedDataValue(value);
+    Object.entries(value as Record<string, unknown>).forEach(([key, entry]) => {
+      out[key] = normalizeTypedDataValue(entry);
     });
     return out;
   }
-  return val;
+  return value;
 };
 
 const serializeTypedDataV4 = (typed: {
@@ -45,43 +39,16 @@ const serializeTypedDataV4 = (typed: {
   types: Record<string, readonly { name: string; type: string }[]>;
   primaryType: string;
   message: Record<string, unknown>;
-}) => {
-  const domain = normalizeTypedDataValue({ ...typed.domain }) as Record<string, unknown>;
-  if (domain.chainId !== undefined) {
-    if (typeof domain.chainId === 'bigint') {
-      domain.chainId = Number(domain.chainId);
-    } else if (typeof domain.chainId === 'string') {
-      domain.chainId = domain.chainId.startsWith('0x')
-        ? Number.parseInt(domain.chainId, 16)
-        : Number.parseInt(domain.chainId, 10);
-    }
-  }
-
-  return JSON.stringify({
+}) =>
+  JSON.stringify({
     types: typed.types,
     primaryType: typed.primaryType,
-    domain,
+    domain: normalizeTypedDataValue(typed.domain),
     message: normalizeTypedDataValue(typed.message),
   });
-};
-
-export const wrapMossSignature = (signature: `0x${string}`, ownerIndex = 0n) =>
-  encodeAbiParameters(
-    [
-      {
-        name: 'wrapper',
-        type: 'tuple',
-        components: [
-          { name: 'ownerIndex', type: 'uint256' },
-          { name: 'signatureData', type: 'bytes' },
-        ],
-      },
-    ],
-    [{ ownerIndex, signatureData: signature }],
-  ) as `0x${string}`;
 
 export type OffchainOrderInput = {
-  makerWallet: Address;
+  maker: Address;
   tokenIn: Address;
   tokenOut: Address;
   amountIn: bigint;
@@ -89,11 +56,13 @@ export type OffchainOrderInput = {
   expiry: bigint;
   nonce: bigint;
   chainId: bigint | number;
-  ownerProvider: any;
+  ownerProvider: {
+    request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
+  };
 };
 
 export const signOffchainOrder = async ({
-  makerWallet,
+  maker,
   tokenIn,
   tokenOut,
   amountIn,
@@ -103,9 +72,6 @@ export const signOffchainOrder = async ({
   chainId,
   ownerProvider,
 }: OffchainOrderInput) => {
-  if (!ownerProvider || typeof ownerProvider.request !== 'function') {
-    throw new Error('Browser wallet not detected. Please install or enable it.');
-  }
   const accounts = (await ownerProvider.request({
     method: 'eth_accounts',
   })) as string[];
@@ -122,12 +88,11 @@ export const signOffchainOrder = async ({
       name: 'PeerDex Order',
       version: '1',
       chainId,
-      verifyingContract: makerWallet,
+      verifyingContract: maker,
     },
     types: SIGNED_ORDER_TYPES,
     primaryType: SIGNED_ORDER_PRIMARY_TYPE,
     message: {
-      makerWallet,
       tokenIn,
       tokenOut,
       amountIn,
@@ -137,30 +102,16 @@ export const signOffchainOrder = async ({
     },
   };
   const payload = serializeTypedDataV4(typedData);
-  let rawSignature: `0x${string}`;
-  try {
-    rawSignature = (await ownerProvider.request({
-      method: 'eth_signTypedData_v4',
-      params: [owner, payload],
-    })) as `0x${string}`;
-  } catch (error) {
-    const hash = hashTypedData({
-      domain: typedData.domain,
-      types: typedData.types as any,
-      primaryType: typedData.primaryType as any,
-      message: typedData.message,
-    });
-    rawSignature = (await ownerProvider.request({
-      method: 'eth_sign',
-      params: [owner, hash],
-    })) as `0x${string}`;
-  }
-  const signature = wrapMossSignature(rawSignature);
+  const rawSignature = (await ownerProvider.request({
+    method: 'eth_signTypedData_v4',
+    params: [owner, payload],
+  })) as `0x${string}`;
   const hash = hashTypedData({
     domain: typedData.domain,
-    types: typedData.types as any,
-    primaryType: typedData.primaryType as any,
+    types: { SignedOrder: SIGNED_ORDER_TYPE_FIELDS } as const,
+    primaryType: typedData.primaryType,
     message: typedData.message,
   });
-  return { signature, rawSignature, hash, typedData };
+
+  return { signature: rawSignature, rawSignature, hash, typedData };
 };

@@ -1,23 +1,12 @@
 const fs = require('fs');
 const path = require('path');
 const { PrismaClient } = require('@prisma/client');
-const { encodeAbiParameters, hashTypedData, keccak256, toBytes } = require('viem');
+const { hashTypedData } = require('viem');
 
 const prisma = new PrismaClient();
 
-const SIGNED_ORDER_TYPE_STRING =
-  'SignedOrder(address makerWallet,address tokenIn,address tokenOut,uint256 amountIn,uint256 amountOut,uint256 expiry,uint256 nonce)';
-const SIGNED_ORDER_TYPEHASH = keccak256(toBytes(SIGNED_ORDER_TYPE_STRING));
-
 const SIGNED_ORDER_TYPES = {
-  EIP712Domain: [
-    { name: 'name', type: 'string' },
-    { name: 'version', type: 'string' },
-    { name: 'chainId', type: 'uint256' },
-    { name: 'verifyingContract', type: 'address' },
-  ],
   SignedOrder: [
-    { name: 'makerWallet', type: 'address' },
     { name: 'tokenIn', type: 'address' },
     { name: 'tokenOut', type: 'address' },
     { name: 'amountIn', type: 'uint256' },
@@ -48,32 +37,6 @@ const loadEnvFile = (filename) => {
     process.env[key] = value;
   });
 };
-
-const hashSignedOrderStruct = (message) =>
-  keccak256(
-    encodeAbiParameters(
-      [
-        { name: 'typeHash', type: 'bytes32' },
-        { name: 'makerWallet', type: 'address' },
-        { name: 'tokenIn', type: 'address' },
-        { name: 'tokenOut', type: 'address' },
-        { name: 'amountIn', type: 'uint256' },
-        { name: 'amountOut', type: 'uint256' },
-        { name: 'expiry', type: 'uint256' },
-        { name: 'nonce', type: 'uint256' },
-      ],
-      [
-        SIGNED_ORDER_TYPEHASH,
-        message.makerWallet,
-        message.tokenIn,
-        message.tokenOut,
-        message.amountIn,
-        message.amountOut,
-        message.expiry,
-        message.nonce,
-      ],
-    ),
-  );
 
 const toBuffer = (hash) => Buffer.from(hash.slice(2), 'hex');
 const normalizeBuffer = (value) => {
@@ -109,7 +72,6 @@ const main = async () => {
   let updated = 0;
   for (const order of orders) {
     const message = {
-      makerWallet: order.maker,
       tokenIn: order.tokenIn,
       tokenOut: order.tokenOut,
       amountIn: order.amountIn,
@@ -117,7 +79,6 @@ const main = async () => {
       expiry: order.expiry,
       nonce: BigInt(order.nonce),
     };
-    const structHash = hashSignedOrderStruct(message);
     const eip712Hash = hashTypedData({
       domain: {
         name: 'PeerDex Order',
@@ -129,10 +90,10 @@ const main = async () => {
       primaryType: 'SignedOrder',
       message,
     });
-    const structBuffer = toBuffer(structHash);
+    const eip712Buffer = toBuffer(eip712Hash);
     const currentHash = normalizeBuffer(order.orderHash);
     const needsHashUpdate =
-      !currentHash || Buffer.compare(currentHash, structBuffer) !== 0;
+      !currentHash || Buffer.compare(currentHash, eip712Buffer) !== 0;
     const meta = order.meta && typeof order.meta === 'object' ? order.meta : {};
     const needsMetaUpdate = meta.eip712Hash !== eip712Hash;
     if (!needsHashUpdate && !needsMetaUpdate) continue;
@@ -140,7 +101,7 @@ const main = async () => {
     await prisma.order.update({
       where: { id: order.id },
       data: {
-        orderHash: structBuffer,
+        orderHash: eip712Buffer,
         meta: {
           ...meta,
           eip712Hash,
@@ -150,7 +111,7 @@ const main = async () => {
     updated += 1;
   }
 
-  console.log(`Backfilled ${updated} orders with structHash + eip712Hash`);
+  console.log(`Backfilled ${updated} orders with current EIP-712 orderHash`);
 };
 
 main()

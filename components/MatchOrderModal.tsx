@@ -1,10 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { useAccount, usePublicClient, useWriteContract } from 'wagmi';
-import { encodeAbiParameters, encodeFunctionData, getAddress, keccak256, parseUnits, erc20Abi, toHex } from 'viem';
+import { encodeFunctionData, getAddress, parseUnits, erc20Abi } from 'viem';
 import { Order, Token } from '../types';
 import Button from './Button';
 import { MOSS_CONFIG } from '../mossConfig';
+import {
+  APP_RUNTIME_ABI,
+  MOSS_ACCOUNT_EXECUTE_ABI,
+  ensureMossWalletRuntime,
+  ensurePeerDexRuntimeAccess,
+  type Eip1193Provider,
+} from '../runtime';
 import { compactUiText } from '../uiFeedback';
+import { enqueuePeerDexReceiptSync, syncPeerDexReceipt } from '../receiptSync';
 
 const EXPLORER_BASE =
   MOSS_CONFIG.CHAIN_ID === 11155111
@@ -19,82 +27,23 @@ const PEER_DEX_ABI = [
     name: 'fillSignedOrderAsBuyer',
     inputs: [
       {
-        name: 'fillParams',
+        name: 'order',
         type: 'tuple',
         components: [
-          {
-            name: 'order',
-            type: 'tuple',
-            components: [
-              { name: 'makerWallet', type: 'address' },
-              { name: 'tokenIn', type: 'address' },
-              { name: 'tokenOut', type: 'address' },
-              { name: 'amountIn', type: 'uint256' },
-              { name: 'amountOut', type: 'uint256' },
-              { name: 'expiry', type: 'uint256' },
-              { name: 'nonce', type: 'uint256' },
-            ],
-          },
+          { name: 'tokenIn', type: 'address' },
+          { name: 'tokenOut', type: 'address' },
           { name: 'amountIn', type: 'uint256' },
-          { name: 'buyerWallet', type: 'address' },
-          { name: 'recipient', type: 'address' },
+          { name: 'amountOut', type: 'uint256' },
+          { name: 'expiry', type: 'uint256' },
+          { name: 'nonce', type: 'uint256' },
         ],
       },
       { name: 'makerSignature', type: 'bytes' },
     ],
-    outputs: [
-      { name: 'amountInFilled', type: 'uint256' },
-      { name: 'amountOutCharged', type: 'uint256' },
-      { name: 'remainingIn', type: 'uint256' },
-    ],
+    outputs: [],
     stateMutability: 'nonpayable',
   },
 ] as const;
-
-const APP_RUNTIME_ABI = [
-  {
-    type: 'function',
-    name: 'executeApp',
-    stateMutability: 'payable',
-    inputs: [
-      { name: 'app', type: 'address' },
-      { name: 'data', type: 'bytes' },
-    ],
-    outputs: [{ name: 'result', type: 'bytes' }],
-  },
-] as const;
-
-const MOSS_ACCOUNT_EXECUTE_ABI = [
-  {
-    type: 'function',
-    name: 'execute',
-    stateMutability: 'payable',
-    inputs: [
-      { name: 'target', type: 'address' },
-      { name: 'value', type: 'uint256' },
-      { name: 'data', type: 'bytes' },
-    ],
-    outputs: [],
-  },
-  {
-    type: 'function',
-    name: 'executeWithTokenPull',
-    stateMutability: 'payable',
-    inputs: [
-      { name: 'target', type: 'address' },
-      { name: 'value', type: 'uint256' },
-      { name: 'data', type: 'bytes' },
-      { name: 'asset', type: 'address' },
-      { name: 'maxAmount', type: 'uint256' },
-      { name: 'callHash', type: 'bytes32' },
-    ],
-    outputs: [{ name: 'result', type: 'bytes' }],
-  },
-] as const;
-
-const FILL_SIGNED_PULL_TYPEHASH = keccak256(
-  toHex('PeerDexFillSignedPull(bytes32 orderHash,address buyerWallet,uint256 amountIn,address tokenOut,uint256 amountOut)')
-);
 
 interface MatchOrderModalProps {
   isOpen: boolean;
@@ -119,7 +68,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string; txHashes?: `0x${string}`[] } | null>(null);
   
-  const { address: account } = useAccount();
+  const { address: account, connector } = useAccount();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
 
@@ -186,6 +135,17 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
       
       const buyerWallet = getAddress(account);
       if (!publicClient) throw new Error('RPC not initialized');
+      const provider = (await connector?.getProvider?.().catch(() => undefined)) as
+        | Eip1193Provider
+        | undefined;
+      const buyerRuntime = await ensureMossWalletRuntime({
+        wallet: buyerWallet,
+        provider,
+        publicClient: publicClient ?? undefined,
+      });
+      if (!buyerRuntime.ok) {
+        throw new Error(buyerRuntime.reason || 'Moss 7702 runtime is not active on the buyer wallet');
+      }
 
       const fillTarget = parseFloat(fillAmount) || 0;
       if (!fillTarget) throw new Error('Fill amount too small');
@@ -205,7 +165,6 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
         }
 
         const normalizedOrder = {
-          makerWallet: getAddress(order.raw.makerWallet),
           tokenIn: getAddress(order.raw.tokenIn),
           tokenOut: getAddress(order.raw.tokenOut),
           amountIn: BigInt(order.raw.amountIn),
@@ -219,6 +178,19 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
         remainingBase = Math.max(0, remainingBase - fillBase);
         if (!order.amount) continue;
 
+        const makerAccess = await ensurePeerDexRuntimeAccess({
+          wallet: getAddress(order.maker),
+          provider,
+          publicClient: publicClient ?? undefined,
+        });
+        if (!makerAccess.ok) {
+          throw new Error(makerAccess.reason || 'Maker wallet cannot execute PeerDex');
+        }
+
+        if (fillBase !== order.amount) {
+          throw new Error('Current PeerDex only supports full-fill orders');
+        }
+
         const decimalsIn = normalizedOrder.tokenIn.toLowerCase() === (baseToken.address || '').toLowerCase()
           ? await getDecimals(baseToken)
           : await getDecimals(quoteToken);
@@ -228,53 +200,17 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
 
         const baseDecimals = order.type === 'ask' ? decimalsIn : decimalsOut;
         const fillBaseUnits = parseUnits(formatAmount(fillBase, baseDecimals), baseDecimals);
-        const contractFillAmount = order.type === 'ask'
-          ? fillBaseUnits
-          : (normalizedOrder.amountIn * fillBaseUnits) / normalizedOrder.amountOut;
-
-        if (contractFillAmount === 0n) continue;
-        if (contractFillAmount > normalizedOrder.amountIn) {
-          throw new Error('Fill amount exceeds order size');
-        }
-
-        const expectedOut = (normalizedOrder.amountOut * contractFillAmount) / normalizedOrder.amountIn;
+        const contractFillAmount = order.type === 'ask' ? fillBaseUnits : normalizedOrder.amountOut;
+        const expectedOut = order.type === 'ask' ? normalizedOrder.amountOut : normalizedOrder.amountIn;
 
         if (!MOSS_CONFIG.CONTRACTS.peerDex || MOSS_CONFIG.CONTRACTS.peerDex === '0x0000000000000000000000000000000000000000') {
           throw new Error('PeerDex configuration missing');
         }
-        const pullHash = keccak256(
-          encodeAbiParameters(
-            [
-              { name: 'typehash', type: 'bytes32' },
-              { name: 'orderHash', type: 'bytes32' },
-              { name: 'buyerWallet', type: 'address' },
-              { name: 'amountIn', type: 'uint256' },
-              { name: 'tokenOut', type: 'address' },
-              { name: 'amountOut', type: 'uint256' },
-            ],
-            [
-              FILL_SIGNED_PULL_TYPEHASH,
-              order.orderHash as `0x${string}`,
-              buyerWallet,
-              contractFillAmount,
-              normalizedOrder.tokenOut,
-              expectedOut,
-            ],
-          ),
-        );
 
         const fillData = encodeFunctionData({
           abi: PEER_DEX_ABI,
           functionName: 'fillSignedOrderAsBuyer',
-          args: [
-            {
-              order: normalizedOrder,
-              amountIn: contractFillAmount,
-              buyerWallet,
-              recipient: buyerWallet,
-            },
-            signature as `0x${string}`,
-          ],
+          args: [normalizedOrder, signature as `0x${string}`],
         });
         const executeAppCalldata = encodeFunctionData({
           abi: APP_RUNTIME_ABI,
@@ -285,8 +221,9 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
           address: buyerWallet,
           abi: MOSS_ACCOUNT_EXECUTE_ABI,
           functionName: 'executeWithTokenPull',
-          args: [normalizedOrder.makerWallet, 0n, executeAppCalldata, normalizedOrder.tokenOut, expectedOut, pullHash],
+          args: [getAddress(order.maker), 0n, executeAppCalldata, normalizedOrder.tokenOut, expectedOut],
         });
+        enqueuePeerDexReceiptSync(tx as `0x${string}`);
         txHashes.push(tx as `0x${string}`);
       }
 
@@ -302,15 +239,9 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
             try {
               const receipt = await publicClient.waitForTransactionReceipt({ hash });
               try {
-                if (typeof window !== 'undefined') {
-                  const url = new URL('/api/peerdex/sync', window.location.origin);
-                  url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
-                  url.searchParams.set('fromBlock', receipt.blockNumber.toString());
-                  url.searchParams.set('maxBlocks', '10');
-                  await fetch(url.toString(), { cache: 'no-store' });
-                }
-              } catch {
-                // ignore sync errors
+                await syncPeerDexReceipt({ txHash: receipt.transactionHash });
+              } catch (syncError) {
+                console.error(syncError);
               }
               if (onOrderPlaced) {
                 onOrderPlaced();

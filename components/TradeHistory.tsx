@@ -3,7 +3,13 @@ import { useAccount, usePublicClient, useWriteContract } from 'wagmi';
 import { encodeFunctionData, formatUnits, getAddress } from 'viem';
 import { Market, Token } from '../types';
 import { MOSS_CONFIG } from '../mossConfig';
+import {
+  APP_RUNTIME_ABI,
+  ensurePeerDexRuntimeAccess,
+  type Eip1193Provider,
+} from '../runtime';
 import { compactUiText } from '../uiFeedback';
+import { enqueuePeerDexReceiptSync, syncPeerDexReceipt } from '../receiptSync';
 
 const EXPLORER_BASE =
   MOSS_CONFIG.CHAIN_ID === 11155111
@@ -30,7 +36,6 @@ type HistoryItem = {
   expiry?: string;
   isExpired?: boolean;
   raw?: {
-    makerWallet: string;
     tokenIn: string;
     tokenOut: string;
     amountIn: string;
@@ -62,7 +67,6 @@ const PEER_DEX_ABI = [
         name: 'order',
         type: 'tuple',
         components: [
-          { name: 'makerWallet', type: 'address' },
           { name: 'tokenIn', type: 'address' },
           { name: 'tokenOut', type: 'address' },
           { name: 'amountIn', type: 'uint256' },
@@ -77,18 +81,20 @@ const PEER_DEX_ABI = [
   },
 ] as const;
 
-const APP_RUNTIME_ABI = [
-  {
-    type: 'function',
-    name: 'executeApp',
-    stateMutability: 'payable',
-    inputs: [
-      { name: 'app', type: 'address' },
-      { name: 'data', type: 'bytes' },
-    ],
-    outputs: [{ name: 'result', type: 'bytes' }],
-  },
-] as const;
+const areTradeHistoryPropsEqual = (prev: TradeHistoryProps, next: TradeHistoryProps) => {
+  return (
+    prev.market.base.symbol === next.market.base.symbol &&
+    prev.market.quote.symbol === next.market.quote.symbol &&
+    prev.baseToken.address === next.baseToken.address &&
+    prev.quoteToken.address === next.quoteToken.address &&
+    prev.refreshTrigger === next.refreshTrigger &&
+    prev.status === next.status &&
+    prev.includeExpired === next.includeExpired &&
+    prev.emptyText === next.emptyText &&
+    prev.showCancel === next.showCancel &&
+    prev.mode === next.mode
+  );
+};
 
 const TradeHistory: React.FC<TradeHistoryProps> = ({
   market,
@@ -102,7 +108,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
   onAction,
   mode = 'orders',
 }) => {
-  const { address: account } = useAccount();
+  const { address: account, connector } = useAccount();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
   const [isMounted, setIsMounted] = useState(false);
@@ -136,7 +142,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
 
   const getStatusClass = (status: string) => {
     const normalized = status.toLowerCase();
-    if (normalized === 'open' || normalized === 'partial') return 'text-peer-lime';
+    if (normalized === 'open') return 'text-peer-lime';
     if (normalized === 'filled') return 'text-peer-cyan';
     if (normalized === 'expired') return 'text-peer-pink';
     if (normalized === 'cancelled') return 'text-indigo-400';
@@ -170,9 +176,22 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
       setActionError('RPC not initialized');
       return;
     }
+    const provider = (await connector?.getProvider?.().catch(() => undefined)) as
+      | Eip1193Provider
+      | undefined;
     if (row.maker.toLowerCase() !== account.toLowerCase()) {
       setActionTxHash(null);
       setActionError('Not the order owner');
+      return;
+    }
+    const makerAccess = await ensurePeerDexRuntimeAccess({
+      wallet: getAddress(account),
+      provider,
+      publicClient: publicClient ?? undefined,
+    });
+    if (!makerAccess.ok) {
+      setActionTxHash(null);
+      setActionError(makerAccess.reason || 'PeerDex not available on this wallet');
       return;
     }
 
@@ -181,7 +200,6 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
     setCancelingId(row.id);
     try {
       const normalizedOrder = {
-        makerWallet: getAddress(row.raw.makerWallet),
         tokenIn: getAddress(row.raw.tokenIn),
         tokenOut: getAddress(row.raw.tokenOut),
         amountIn: BigInt(row.raw.amountIn),
@@ -202,6 +220,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
         functionName: 'executeApp',
         args: [MOSS_CONFIG.CONTRACTS.peerDex, cancelData],
       });
+      enqueuePeerDexReceiptSync(txHash as `0x${string}`);
 
       const receipt = await publicClient.waitForTransactionReceipt({
         hash: txHash as `0x${string}`,
@@ -209,15 +228,9 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
       setActionTxHash(txHash as `0x${string}`);
 
       try {
-        if (typeof window !== 'undefined') {
-          const url = new URL('/api/peerdex/sync', window.location.origin);
-          url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
-          url.searchParams.set('fromBlock', receipt.blockNumber.toString());
-          url.searchParams.set('maxBlocks', '10');
-          await fetch(url.toString(), { cache: 'no-store' });
-        }
-      } catch {
-        // ignore sync errors
+        await syncPeerDexReceipt({ txHash: receipt.transactionHash });
+      } catch (syncError) {
+        console.error(syncError);
       }
 
       setItems((prev) => prev.filter((item) => item.id !== row.id));
@@ -236,6 +249,8 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
+
     const fetchHistory = async () => {
       if (!isMounted || !account || !baseAddr || !quoteAddr) {
         setItems([]);
@@ -250,7 +265,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
         const ordersBaseUrl = new URL(MOSS_CONFIG.OFFCHAIN_API, baseOrigin);
         const tradesBaseUrl = new URL('/api/peerdex/trades', baseOrigin);
 
-        const buildUrl = (baseUrl: URL, tokenIn: string, tokenOut: string) => {
+        const buildUrl = (baseUrl: URL) => {
           const url = new URL(baseUrl.toString());
           if (status) {
             url.searchParams.set('status', status);
@@ -267,29 +282,22 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
           if (MOSS_CONFIG.CONTRACTS.peerDex && MOSS_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000') {
             url.searchParams.set('logic', MOSS_CONFIG.CONTRACTS.peerDex);
           }
-          url.searchParams.set('tokenIn', tokenIn);
-          url.searchParams.set('tokenOut', tokenOut);
+          url.searchParams.set('pairTokenA', getAddress(baseToken.address!));
+          url.searchParams.set('pairTokenB', getAddress(quoteToken.address!));
           url.searchParams.set('limit', '50');
-          url.searchParams.set('_t', Date.now().toString());
           return url.toString();
         };
 
-        const fetchSide = async (baseUrl: URL, tokenIn: string, tokenOut: string) => {
-          const res = await fetch(buildUrl(baseUrl, tokenIn, tokenOut), { cache: 'no-store' });
-          const json = await res.json();
-          if (!res.ok) {
-            throw new Error(json?.error || `HTTP ${res.status}`);
-          }
-          return Array.isArray(json?.data) ? json.data : [];
-        };
-
         const baseUrl = mode === 'trades' ? tradesBaseUrl : ordersBaseUrl;
-        const [sellSide, buySide] = await Promise.all([
-          fetchSide(baseUrl, baseAddr, quoteAddr),
-          fetchSide(baseUrl, quoteAddr, baseAddr),
-        ]);
-
-        const data = [...sellSide, ...buySide];
+        const response = await fetch(buildUrl(baseUrl), {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const json = await response.json();
+        if (!response.ok) {
+          throw new Error(json?.error || `HTTP ${response.status}`);
+        }
+        const data = Array.isArray(json?.data) ? json.data : [];
         const deduped = new Map<string, any>();
         if (mode === 'orders') {
           data.forEach((item: any) => {
@@ -305,12 +313,12 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
           if (mode === 'trades') {
             const tokenIn = String(item.tokenIn || '').toLowerCase();
             const tokenOut = String(item.tokenOut || '').toLowerCase();
-            const makerWallet = item.maker || item.makerWallet;
+            const makerWallet = item.maker;
             const fillerWallet = item.filler;
             const fillIn = BigInt(item.fillIn ?? 0);
             const fillOut = BigInt(item.fillOut ?? 0);
             const id = item.id || item.tradeId;
-            const statusRaw = String(item.status || 'partial').toLowerCase();
+            const statusRaw = String(item.status || 'filled').toLowerCase();
             const makerLower = makerWallet ? makerWallet.toLowerCase() : '';
             const fillerLower = fillerWallet ? String(fillerWallet).toLowerCase() : '';
             const accountLower = maker.toLowerCase();
@@ -339,7 +347,6 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
                 expiry: item.expiry?.toString?.() ?? item.expiry,
                 isExpired: false,
                 raw: {
-                  makerWallet,
                   tokenIn: item.tokenIn,
                   tokenOut: item.tokenOut,
                   amountIn: item.amountIn?.toString?.() ?? item.amountIn ?? '0',
@@ -369,7 +376,6 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
                 expiry: item.expiry?.toString?.() ?? item.expiry,
                 isExpired: false,
                 raw: {
-                  makerWallet,
                   tokenIn: item.tokenIn,
                   tokenOut: item.tokenOut,
                   amountIn: item.amountIn?.toString?.() ?? item.amountIn ?? '0',
@@ -384,15 +390,10 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
 
           const amountIn = BigInt(item.amountIn ?? 0);
           const amountOut = BigInt(item.amountOut ?? 0);
-          const filledIn = BigInt(item.filledIn ?? 0);
-          const filledOut = BigInt(item.filledOut ?? 0);
           const tokenIn = String(item.tokenIn || '').toLowerCase();
           const tokenOut = String(item.tokenOut || '').toLowerCase();
-          const makerWallet = item.maker || item.makerWallet;
-          const remainingIn = amountIn > filledIn ? amountIn - filledIn : 0n;
-          const remainingOut = amountOut > filledOut ? amountOut - filledOut : 0n;
+          const makerWallet = item.maker;
           const raw = {
-            makerWallet,
             tokenIn: item.tokenIn,
             tokenOut: item.tokenOut,
             amountIn: amountIn.toString(),
@@ -403,25 +404,16 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
           const id = item.orderHash || item.id;
           const expiryValue = BigInt(item.expiry ?? 0);
           const statusRaw = String(item.status || 'open').toLowerCase();
-          const isExpired =
-            expiryValue > 0n && expiryValue <= nowSec && (statusRaw === 'open' || statusRaw === 'partial')
-              ? true
-              : false;
+          const isExpired = expiryValue > 0n && expiryValue <= nowSec && statusRaw === 'open';
           const displayStatus = isExpired ? 'expired' : statusRaw;
-          const useRemaining = statusRaw === 'open' || statusRaw === 'partial';
-          const displayAmountIn = useRemaining ? remainingIn : amountIn;
-          const displayAmountOut = useRemaining ? remainingOut : amountOut;
 
           if (!id) return;
+          if (mode === 'orders' && displayStatus !== 'open') return;
           if (tokenIn === baseAddr && tokenOut === quoteAddr) {
             const baseOriginal = Number(formatUnits(amountIn, baseDecimals));
             const quoteOriginal = Number(formatUnits(amountOut, quoteDecimals));
-            const baseFilled = Number(formatUnits(filledIn, baseDecimals));
-            const quoteFilled = Number(formatUnits(filledOut, quoteDecimals));
-            const baseRemaining = Number(formatUnits(remainingIn, baseDecimals));
-            const quoteRemaining = Number(formatUnits(remainingOut, quoteDecimals));
-            const baseAmt = useRemaining ? baseRemaining : baseOriginal;
-            const quoteAmt = useRemaining ? quoteRemaining : quoteOriginal;
+            const baseAmt = baseOriginal;
+            const quoteAmt = quoteOriginal;
             if (!baseAmt || !quoteAmt) return;
             parsed.push({
               id,
@@ -430,9 +422,9 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
               price: quoteAmt / baseAmt,
               amount: baseAmt,
               total: quoteAmt,
-              filledAmount: baseFilled,
+              filledAmount: displayStatus === 'filled' ? baseOriginal : 0,
               originalAmount: baseOriginal,
-              filledTotal: quoteFilled,
+              filledTotal: displayStatus === 'filled' ? quoteOriginal : 0,
               originalTotal: quoteOriginal,
               status: displayStatus,
               createdAt: item.createdAt || item.updatedAt || item.lastSeen,
@@ -444,12 +436,8 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
           if (tokenIn === quoteAddr && tokenOut === baseAddr) {
             const baseOriginal = Number(formatUnits(amountOut, baseDecimals));
             const quoteOriginal = Number(formatUnits(amountIn, quoteDecimals));
-            const baseFilled = Number(formatUnits(filledOut, baseDecimals));
-            const quoteFilled = Number(formatUnits(filledIn, quoteDecimals));
-            const baseRemaining = Number(formatUnits(remainingOut, baseDecimals));
-            const quoteRemaining = Number(formatUnits(remainingIn, quoteDecimals));
-            const baseAmt = useRemaining ? baseRemaining : baseOriginal;
-            const quoteAmt = useRemaining ? quoteRemaining : quoteOriginal;
+            const baseAmt = baseOriginal;
+            const quoteAmt = quoteOriginal;
             if (!baseAmt || !quoteAmt) return;
             parsed.push({
               id,
@@ -458,9 +446,9 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
               price: quoteAmt / baseAmt,
               amount: baseAmt,
               total: quoteAmt,
-              filledAmount: baseFilled,
+              filledAmount: displayStatus === 'filled' ? baseOriginal : 0,
               originalAmount: baseOriginal,
-              filledTotal: quoteFilled,
+              filledTotal: displayStatus === 'filled' ? quoteOriginal : 0,
               originalTotal: quoteOriginal,
               status: displayStatus,
               createdAt: item.createdAt || item.updatedAt || item.lastSeen,
@@ -479,14 +467,22 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
 
         setItems(parsed);
       } catch (err: any) {
+        if (controller.signal.aborted) {
+          return;
+        }
         setError(compactUiText(err?.message || 'Failed to load history', 140));
         setItems([]);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     };
 
-    fetchHistory();
+    void fetchHistory();
+    return () => {
+      controller.abort();
+    };
   }, [account, baseAddr, quoteAddr, baseDecimals, quoteDecimals, refreshTrigger, status, includeExpired, isMounted, mode]);
 
   const rows = useMemo(() => items.slice(0, 20), [items]);
@@ -536,7 +532,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
               const canCancel =
                 showCancel &&
                 !row.isExpired &&
-                (row.status === 'open' || row.status === 'partial');
+                row.status === 'open';
               const timeText = formatTimeShort(row.createdAt);
               const timeTitle = formatTime(row.createdAt);
               return (
@@ -607,4 +603,4 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
   );
 };
 
-export default TradeHistory;
+export default React.memo(TradeHistory, areTradeHistoryPropsEqual);

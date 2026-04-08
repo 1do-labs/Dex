@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { useAccount, useBalance, usePublicClient, useWriteContract } from 'wagmi';
+import { useAccount, usePublicClient, useWriteContract } from 'wagmi';
 import { formatUnits, getAddress, parseUnits } from 'viem';
 import Button from '../components/Button';
 import Card from '../components/Card';
 import { MOSS_CONFIG } from '../mossConfig';
 import { compactUiText } from '../uiFeedback';
+import { useWalletBalance } from '../hooks/useWalletBalance';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const EXPLORER_BASE =
@@ -41,14 +42,14 @@ const trimDecimals = (value: string, maxDecimals = 6) => {
 };
 
 const formatBalance = (value?: bigint, decimals = 18) => {
-  if (!value) return '--';
+  if (value === undefined || value === null) return '--';
   const parsed = Number.parseFloat(formatUnits(value, decimals));
   if (Number.isNaN(parsed)) return '--';
   return parsed.toFixed(6);
 };
 
 const WrapView: React.FC = () => {
-  const { address: account, connector, isConnected } = useAccount();
+  const { address: account, isConnected, connector } = useAccount();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
   const [mounted, setMounted] = useState(false);
@@ -61,17 +62,20 @@ const WrapView: React.FC = () => {
   const hasWeth = Boolean(wethAddress && wethAddress !== ZERO_ADDRESS);
   const normalizedAccount = account ? getAddress(account) : undefined;
 
-  const ethBalanceQuery = useBalance({
-    address: normalizedAccount,
-    chainId: MOSS_CONFIG.CHAIN_ID,
-    query: { enabled: Boolean(normalizedAccount) },
+  const ethBalanceQuery = useWalletBalance({
+    account: normalizedAccount,
+    connector,
+    publicClient: publicClient ?? undefined,
+    enabled: Boolean(normalizedAccount),
   });
 
-  const wethBalanceQuery = useBalance({
-    address: normalizedAccount,
-    token: hasWeth ? wethAddress : undefined,
-    chainId: MOSS_CONFIG.CHAIN_ID,
-    query: { enabled: Boolean(normalizedAccount && hasWeth) },
+  const wethBalanceQuery = useWalletBalance({
+    account: normalizedAccount,
+    tokenAddress: hasWeth ? wethAddress : undefined,
+    decimals: 18,
+    connector,
+    publicClient: publicClient ?? undefined,
+    enabled: Boolean(normalizedAccount && hasWeth),
   });
 
   const ethBalanceDisplay = useMemo(
@@ -100,7 +104,6 @@ const WrapView: React.FC = () => {
     : '--';
   const balanceToken = mode === 'wrap' ? 'ETH' : 'WETH';
   const receiveToken = mode === 'wrap' ? 'WETH' : 'ETH';
-  const isMoss = isReady && connector?.id === 'moss-scw';
 
   const parsedAmountWei = useMemo(() => {
     if (!amount) return null;
@@ -275,7 +278,7 @@ const WrapView: React.FC = () => {
           </div>
 
           <div className="mt-6 flex flex-col gap-3">
-            {isMoss && balanceLabel !== '--' ? (
+            {isConnectedReady && balanceLabel !== '--' ? (
               <div className="text-[11px] text-indigo-400 font-bold">
                 Wrapping uses your Moss wallet balance. Make sure your wallet has ETH.
               </div>

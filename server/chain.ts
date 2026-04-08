@@ -7,6 +7,14 @@ const CHAIN_MAP: Record<number, typeof mainnet> = {
 };
 
 const resolveAlchemyRpcUrl = (chainId: number) => {
+  const chainRpc =
+    process.env.SEPOLIA_RPC_URL ||
+    process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL ||
+    '';
+  if (chainId === 11155111 && chainRpc) {
+    return chainRpc;
+  }
+
   const key =
     process.env.NEXT_PUBLIC_ALCHEMY_KEY ||
     process.env.ALCHEMY_KEY ||

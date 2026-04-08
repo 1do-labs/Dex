@@ -73,4 +73,4 @@ const PriceChart: React.FC<PriceChartProps> = ({ market }) => {
   );
 };
 
-export default PriceChart;
+export default React.memo(PriceChart, (prev, next) => prev.market.price === next.market.price);

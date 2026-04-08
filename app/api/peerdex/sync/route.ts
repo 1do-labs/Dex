@@ -1,19 +1,51 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAddress, isAddress, parseAbiItem } from 'viem';
+import { decodeEventLog, isAddress, parseAbiItem } from 'viem';
 import { prisma } from '@/server/prisma';
 import { getChainClient } from '@/server/chain';
+import { MOSS_CONFIG } from '@/mossConfig';
+import {
+  applyOrderCancellation,
+  applyOrderFill,
+  normalizeAddress,
+} from '@/server/peerdex-order-store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const SIGNED_ORDER_FILLED_EVENT = parseAbiItem(
-  'event SignedOrderFilled(bytes32 indexed orderHash, address indexed buyerWallet, address indexed recipient, uint256 amountIn, uint256 amountOut, uint256 remainingIn)',
+  'event SignedOrderFilled(bytes32 indexed orderHash, address indexed buyer)',
 );
 const SIGNED_ORDER_CANCELLED_EVENT = parseAbiItem(
-  'event SignedOrderCancelled(bytes32 indexed orderHash, address indexed maker)',
+  'event SignedOrderCancelled(bytes32 indexed orderHash)',
 );
+const SYNC_EVENT_ABI = [SIGNED_ORDER_FILLED_EVENT, SIGNED_ORDER_CANCELLED_EVENT] as const;
 
-const toBytes = (hash: `0x${string}`) => Buffer.from(hash.slice(2), 'hex');
+type SyncCounts = {
+  filled: number;
+  cancelled: number;
+  trades: number;
+  missing: number;
+};
+
+type FilledLogArgs = {
+  orderHash: `0x${string}`;
+  buyer: `0x${string}`;
+};
+
+type CancelledLogArgs = {
+  orderHash: `0x${string}`;
+};
+
+type DecodedSyncEvent =
+  | { eventName: 'SignedOrderFilled'; args: FilledLogArgs }
+  | { eventName: 'SignedOrderCancelled'; args: CancelledLogArgs };
+
+const emptyCounts = (): SyncCounts => ({
+  filled: 0,
+  cancelled: 0,
+  trades: 0,
+  missing: 0,
+});
 
 const parsePositiveInt = (value: string | null, fallback: number) => {
   if (!value) return fallback;
@@ -22,26 +54,132 @@ const parsePositiveInt = (value: string | null, fallback: number) => {
   return Math.floor(parsed);
 };
 
-export async function GET(req: NextRequest) {
+async function applyFilledLog(
+  args: FilledLogArgs,
+  txHash: `0x${string}`,
+  counts: SyncCounts,
+  logic: string | null,
+  createdAt?: Date,
+) {
+  const result = await applyOrderFill({
+    orderHash: args.orderHash,
+    filler: args.buyer,
+    txHash,
+    createdAt,
+    logic,
+  });
+  if (result === 'missing') {
+    counts.missing += 1;
+    return;
+  }
+  if (result === 'ignored' || result === 'cancelled') {
+    return;
+  }
+  counts.filled += 1;
+  counts.trades += 1;
+}
+
+async function applyCancelledLog(
+  args: CancelledLogArgs,
+  counts: SyncCounts,
+  logic: string | null,
+  createdAt?: Date,
+) {
+  const result = await applyOrderCancellation({
+    orderHash: args.orderHash,
+    createdAt,
+    logic,
+  });
+  if (result === 'missing') {
+    counts.missing += 1;
+    return;
+  }
+  if (result === 'ignored' || result === 'filled') {
+    return;
+  }
+  counts.cancelled += 1;
+}
+
+async function syncReceipt(chainId: number, txHash: `0x${string}`, logic: string | null) {
+  const client = getChainClient(chainId);
+  const receipt = await client.getTransactionReceipt({ hash: txHash });
+  const block = await client.getBlock({ blockHash: receipt.blockHash });
+  const counts = emptyCounts();
+  const createdAt = new Date(Number(block.timestamp) * 1000);
+
+  for (const log of receipt.logs) {
+    const topics = (log as typeof log & {
+      topics?: [signature: `0x${string}`, ...args: `0x${string}`[]];
+    }).topics;
+    if (!topics?.length) {
+      continue;
+    }
+
+    let decoded: DecodedSyncEvent;
+    try {
+      decoded = decodeEventLog({
+        abi: SYNC_EVENT_ABI,
+        data: log.data,
+        topics,
+      }) as DecodedSyncEvent;
+    } catch {
+      continue;
+    }
+
+    if (decoded.eventName === 'SignedOrderFilled') {
+      await applyFilledLog(decoded.args, receipt.transactionHash, counts, logic, createdAt);
+    } else if (decoded.eventName === 'SignedOrderCancelled') {
+      await applyCancelledLog(decoded.args, counts, logic, createdAt);
+    }
+  }
+
+  return { counts, receipt };
+}
+
+export async function POST(req: NextRequest) {
   try {
-    const { searchParams } = req.nextUrl;
-    const chainIdRaw =
-      searchParams.get('chainId') || process.env.NEXT_PUBLIC_CHAIN_ID || '11155111';
-    const chainId = Number(chainIdRaw);
+    const body = await req.json();
+    const chainId = Number(body.chainId ?? MOSS_CONFIG.CHAIN_ID ?? 11155111);
     if (!Number.isInteger(chainId)) {
       return NextResponse.json({ error: 'Invalid chainId' }, { status: 400 });
     }
 
-    const logicRaw =
-      searchParams.get('logic') ||
-      process.env.PEERDEX_LOGIC ||
-      process.env.NEXT_PUBLIC_PEERDEX_LOGIC ||
-      '';
-    const logic = logicRaw && isAddress(logicRaw) ? getAddress(logicRaw) : null;
+    const txHashRaw = body.txHash;
+    if (typeof txHashRaw !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(txHashRaw)) {
+      return NextResponse.json({ error: 'Invalid txHash' }, { status: 400 });
+    }
+
+    const logicRaw = body.logic ?? MOSS_CONFIG.CONTRACTS.peerDex ?? '';
+    const logic = logicRaw && isAddress(logicRaw) ? normalizeAddress(logicRaw) : null;
+    const { counts, receipt } = await syncReceipt(chainId, txHashRaw as `0x${string}`, logic);
+
+    return NextResponse.json({
+      ok: true,
+      chainId,
+      logic,
+      txHash: receipt.transactionHash,
+      blockNumber: receipt.blockNumber.toString(),
+      counts,
+    });
+  } catch (error: any) {
+    console.error('[api/peerdex/sync] POST error', error);
+    return NextResponse.json({ error: error?.message || 'Server error' }, { status: 500 });
+  }
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = req.nextUrl;
+    const chainId = Number(searchParams.get('chainId') || MOSS_CONFIG.CHAIN_ID || 11155111);
+    if (!Number.isInteger(chainId)) {
+      return NextResponse.json({ error: 'Invalid chainId' }, { status: 400 });
+    }
+
+    const logicRaw = searchParams.get('logic') || MOSS_CONFIG.CONTRACTS.peerDex || '';
+    const logic = logicRaw && isAddress(logicRaw) ? normalizeAddress(logicRaw) : null;
 
     const client = getChainClient(chainId);
     const latestBlock = await client.getBlockNumber();
-
     const requestedMaxBlocks = parsePositiveInt(searchParams.get('maxBlocks'), 200);
     const maxBlocks = BigInt(requestedMaxBlocks);
     const maxLogsRange = parsePositiveInt(process.env.ALCHEMY_LOGS_MAX_BLOCKS || '', 10);
@@ -49,9 +187,7 @@ export async function GET(req: NextRequest) {
     const fromBlockParam = searchParams.get('fromBlock');
 
     let fromBlock: bigint;
-    const stateId = logic
-      ? `peerdex:${chainId}:${logic.toLowerCase()}`
-      : `peerdex:${chainId}:any`;
+    const stateId = logic ? `peerdex:${chainId}:${logic}` : `peerdex:${chainId}:any`;
     if (fromBlockParam) {
       fromBlock = BigInt(fromBlockParam);
     } else {
@@ -61,9 +197,7 @@ export async function GET(req: NextRequest) {
       } else if (process.env.PEERDEX_SYNC_FROM_BLOCK) {
         fromBlock = BigInt(process.env.PEERDEX_SYNC_FROM_BLOCK);
       } else {
-        const lookback = BigInt(
-          parsePositiveInt(process.env.PEERDEX_SYNC_LOOKBACK || '', 10000),
-        );
+        const lookback = BigInt(parsePositiveInt(process.env.PEERDEX_SYNC_LOOKBACK || '', 10000));
         fromBlock = latestBlock > lookback ? latestBlock - lookback + 1n : 0n;
       }
     }
@@ -77,14 +211,11 @@ export async function GET(req: NextRequest) {
     }
 
     let toBlock = fromBlock + maxBlocks - 1n;
-    if (toBlock > latestBlock) toBlock = latestBlock;
+    if (toBlock > latestBlock) {
+      toBlock = latestBlock;
+    }
 
-    let filledCount = 0;
-    let partialCount = 0;
-    let cancelledCount = 0;
-    let tradeCount = 0;
-    let missingCount = 0;
-
+    const counts = emptyCounts();
     for (let cursor = fromBlock; cursor <= toBlock; cursor += chunkSize) {
       const chunkTo = cursor + chunkSize - 1n > toBlock ? toBlock : cursor + chunkSize - 1n;
       const [filledLogs, cancelledLogs] = await Promise.all([
@@ -100,106 +231,33 @@ export async function GET(req: NextRequest) {
         }),
       ]);
 
-      for (const log of filledLogs) {
-        const args = log.args as {
-          orderHash: `0x${string}`;
-          buyerWallet: `0x${string}`;
-          amountIn: bigint;
-          amountOut: bigint;
-          remainingIn: bigint;
-        };
-        if (!args?.orderHash) continue;
+      const blocks = new Map<string, Date>();
+      const getBlockDate = async (blockNumber: bigint) => {
+        const key = blockNumber.toString();
+        const cached = blocks.get(key);
+        if (cached) return cached;
+        const block = await client.getBlock({ blockNumber });
+        const date = new Date(Number(block.timestamp) * 1000);
+        blocks.set(key, date);
+        return date;
+      };
 
-        const order = await prisma.order.findUnique({
-          where: { orderHash: toBytes(args.orderHash) },
-        });
-        if (!order) {
-          missingCount += 1;
+      for (const log of filledLogs) {
+        const args = log.args as FilledLogArgs;
+        if (!args?.orderHash || !args?.buyer || !log.transactionHash) {
           continue;
         }
-
-        const remainingIn = BigInt(args.remainingIn ?? 0n);
-        const filledIn = order.amountIn - remainingIn;
-        const filledOut =
-          order.amountIn > 0n ? (order.amountOut * filledIn) / order.amountIn : 0n;
-        const status = remainingIn === 0n ? 'filled' : 'partial';
-
-        const txHash = log.transactionHash || args.orderHash;
-        const logIndex = log.logIndex ?? 0;
-        const tradeId = `${txHash}-${logIndex}`;
-
-        await prisma.$transaction([
-          prisma.order.update({
-            where: { id: order.id },
-            data: {
-              status,
-              filledIn,
-              filledOut,
-              lastSeen: new Date(),
-            },
-          }),
-          prisma.trade.upsert({
-            where: { id: tradeId },
-            create: {
-              id: tradeId,
-              orderId: order.id,
-              filler: getAddress(args.buyerWallet),
-              fillIn: BigInt(args.amountIn ?? 0n),
-              fillOut: BigInt(args.amountOut ?? 0n),
-              txHash: log.transactionHash || undefined,
-              createdAt: new Date(),
-            },
-            update: {},
-          }),
-        ]);
-
-        tradeCount += 1;
-        if (status === 'filled') filledCount += 1;
-        else partialCount += 1;
+        const createdAt = await getBlockDate(log.blockNumber);
+        await applyFilledLog(args, log.transactionHash, counts, logic, createdAt);
       }
 
       for (const log of cancelledLogs) {
-        const args = log.args as {
-          orderHash: `0x${string}`;
-          maker: `0x${string}`;
-        };
-        if (!args?.orderHash) continue;
-
-        const order = await prisma.order.findUnique({
-          where: { orderHash: toBytes(args.orderHash) },
-        });
-        if (!order) {
-          missingCount += 1;
+        const args = log.args as CancelledLogArgs;
+        if (!args?.orderHash || !log.transactionHash) {
           continue;
         }
-
-        const nextStatus = order.status === 'filled' ? order.status : 'cancelled';
-        const txHash = log.transactionHash || args.orderHash;
-        const logIndex = log.logIndex ?? 0;
-        const cancelId = `${txHash}-${logIndex}`;
-
-        await prisma.$transaction([
-          prisma.order.update({
-            where: { id: order.id },
-            data: {
-              status: nextStatus,
-              lastSeen: new Date(),
-            },
-          }),
-          prisma.cancellation.upsert({
-            where: { id: cancelId },
-            create: {
-              id: cancelId,
-              orderId: order.id,
-              canceller: getAddress(args.maker),
-              reason: 'SignedOrderCancelled',
-              createdAt: new Date(),
-            },
-            update: {},
-          }),
-        ]);
-
-        if (nextStatus === 'cancelled') cancelledCount += 1;
+        const createdAt = await getBlockDate(log.blockNumber);
+        await applyCancelledLog(args, counts, logic, createdAt);
       }
     }
 
@@ -220,25 +278,13 @@ export async function GET(req: NextRequest) {
       ok: true,
       chainId,
       logic,
-      range: {
-        fromBlock: fromBlock.toString(),
-        toBlock: toBlock.toString(),
-        chunkSize: chunkSize.toString(),
-        latestBlock: latestBlock.toString(),
-      },
-      counts: {
-        filled: filledCount,
-        partial: partialCount,
-        cancelled: cancelledCount,
-        trades: tradeCount,
-        missing: missingCount,
-      },
+      fromBlock: fromBlock.toString(),
+      toBlock: toBlock.toString(),
+      latestBlock: latestBlock.toString(),
+      counts,
     });
   } catch (error: any) {
-    console.error('[api/peerdex/sync] error', error);
-    return NextResponse.json(
-      { error: error?.message || 'Server error' },
-      { status: 500 },
-    );
+    console.error('[api/peerdex/sync] GET error', error);
+    return NextResponse.json({ error: error?.message || 'Server error' }, { status: 500 });
   }
 }

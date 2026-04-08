@@ -1,16 +1,32 @@
 "use client";
 
+import dynamic from 'next/dynamic';
 import React, { useState, useMemo, useEffect } from 'react';
 import TradeInterface from '../components/SwapInterface';
 import OrderBook from '../components/OrderBook';
-import PriceChart from '../components/PriceChart';
-import MatchOrderModal from '../components/MatchOrderModal';
 import TradeHistory from '../components/TradeHistory';
 import { TOKENS, generateMockMarket } from '../constants';
-import { Order, Token } from '../types';
+import { Order } from '../types';
 import Button from '../components/Button';
-import { MOSS_CONFIG } from '../mossConfig';
-import { formatUnits } from 'viem';
+import { useMarketOrders } from '../hooks/useMarketOrders';
+import {
+  drainPendingPeerDexReceiptSyncs,
+  getPendingPeerDexReceiptSyncCount,
+  pendingPeerDexReceiptSyncEvent,
+} from '../receiptSync';
+
+const PriceChart = dynamic(() => import('../components/PriceChart'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full min-h-[250px] w-full items-center justify-center rounded-xl border-2 border-dashed border-indigo-800/50 bg-indigo-950/20 text-xs font-black uppercase tracking-widest text-indigo-500">
+      Loading Chart
+    </div>
+  ),
+});
+
+const MatchOrderModal = dynamic(() => import('../components/MatchOrderModal'), {
+  ssr: false,
+});
 
 interface TradingViewProps {
   marketId: string;
@@ -28,24 +44,16 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
     return { baseToken: base, quoteToken: quote };
   }, [marketId]);
 
-  // Trade Form State
-  const [payToken, setPayToken] = useState<Token>(baseToken);
-  const [receiveToken, setReceiveToken] = useState<Token>(quoteToken);
-
-  useEffect(() => {
-    setPayToken(baseToken);
-    setReceiveToken(quoteToken);
-  }, [baseToken, quoteToken]);
-
   const [tradeAmount, setTradeAmount] = useState<string>('');
   const [orderBookRefresh, setOrderBookRefresh] = useState(0);
   const [tradeTab, setTradeTab] = useState<'open' | 'orders' | 'trades'>('open');
-  const [marketPrice, setMarketPrice] = useState<number | null>(null);
+  const [pendingReceiptSyncCount, setPendingReceiptSyncCount] = useState(0);
 
   // Selected Orders
   const [selectedOrders, setSelectedOrders] = useState<Order[]>([]);
   const [isMatchModalOpen, setIsMatchModalOpen] = useState(false);
   const [lastClickedOrder, setLastClickedOrder] = useState<Order | null>(null);
+  const selectedOrderIds = useMemo(() => selectedOrders.map((order) => order.id), [selectedOrders]);
 
   // Market Data
   const activeMarket = useMemo(() => {
@@ -58,117 +66,104 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
   }, [baseToken.symbol, quoteToken.symbol]);
 
   useEffect(() => {
-    let isActive = true;
-    const fetchMarketPrice = async () => {
-      const baseAddr = baseToken.address?.toLowerCase();
-      const quoteAddr = quoteToken.address?.toLowerCase();
-      const baseDecimals = baseToken.decimals ?? 18;
-      const quoteDecimals = quoteToken.decimals ?? 18;
-      if (!baseAddr || !quoteAddr) {
-        setMarketPrice(null);
-        return;
-      }
-
-      try {
-        const baseUrl = new URL(
-          MOSS_CONFIG.OFFCHAIN_API,
-          typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
-        );
-        const buildUrl = (tokenIn: string, tokenOut: string) => {
-          const url = new URL(baseUrl.toString());
-          url.searchParams.set('status', 'open');
-          url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
-          if (MOSS_CONFIG.CONTRACTS.peerDex && MOSS_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000') {
-            url.searchParams.set('logic', MOSS_CONFIG.CONTRACTS.peerDex);
-          }
-          url.searchParams.set('tokenIn', tokenIn);
-          url.searchParams.set('tokenOut', tokenOut);
-          url.searchParams.set('_t', Date.now().toString());
-          return url.toString();
-        };
-
-        const fetchSide = async (tokenIn: string, tokenOut: string) => {
-          const res = await fetch(buildUrl(tokenIn, tokenOut), { cache: 'no-store' });
-          const json = await res.json();
-          if (!res.ok) {
-            throw new Error(json?.error || `HTTP ${res.status}`);
-          }
-          return Array.isArray(json?.data) ? json.data : [];
-        };
-
-        const [sellSide, buySide] = await Promise.all([
-          fetchSide(baseAddr, quoteAddr),
-          fetchSide(quoteAddr, baseAddr),
-        ]);
-
-        let bestAsk: number | null = null;
-        let bestBid: number | null = null;
-
-        const updateBest = (price: number, isAsk: boolean) => {
-          if (!Number.isFinite(price) || price <= 0) return;
-          if (isAsk) {
-            bestAsk = bestAsk === null ? price : Math.min(bestAsk, price);
-          } else {
-            bestBid = bestBid === null ? price : Math.max(bestBid, price);
-          }
-        };
-
-        const all = [...sellSide, ...buySide];
-        all.forEach((item: any) => {
-          const amountIn = BigInt(item.amountIn ?? 0);
-          const amountOut = BigInt(item.amountOut ?? 0);
-          const filledIn = BigInt(item.filledIn ?? 0);
-          const filledOut = BigInt(item.filledOut ?? 0);
-          const tokenIn = String(item.tokenIn || '').toLowerCase();
-          const tokenOut = String(item.tokenOut || '').toLowerCase();
-          const remainingIn = amountIn > filledIn ? amountIn - filledIn : 0n;
-          const remainingOut = amountOut > filledOut ? amountOut - filledOut : 0n;
-
-          if (tokenIn === baseAddr && tokenOut === quoteAddr) {
-            const baseAmt = Number(formatUnits(remainingIn, baseDecimals));
-            const quoteAmt = Number(formatUnits(remainingOut, quoteDecimals));
-            if (!baseAmt || !quoteAmt) return;
-            updateBest(quoteAmt / baseAmt, true);
-          }
-
-          if (tokenIn === quoteAddr && tokenOut === baseAddr) {
-            const baseAmt = Number(formatUnits(remainingOut, baseDecimals));
-            const quoteAmt = Number(formatUnits(remainingIn, quoteDecimals));
-            if (!baseAmt || !quoteAmt) return;
-            updateBest(quoteAmt / baseAmt, false);
-          }
-        });
-
-        let nextPrice: number | null = null;
-        if (bestAsk !== null && bestBid !== null) {
-          nextPrice = (bestAsk + bestBid) / 2;
-        } else if (bestAsk !== null) {
-          nextPrice = bestAsk;
-        } else if (bestBid !== null) {
-          nextPrice = bestBid;
-        }
-
-        if (isActive) {
-          setMarketPrice(nextPrice);
-        }
-      } catch {
-        if (isActive) {
-          setMarketPrice(null);
-        }
-      }
+    const syncPendingCount = () => {
+      setPendingReceiptSyncCount(getPendingPeerDexReceiptSyncCount());
     };
 
-    fetchMarketPrice();
+    syncPendingCount();
+
+    const handlePendingChanged = () => {
+      syncPendingCount();
+    };
+
+    window.addEventListener(pendingPeerDexReceiptSyncEvent, handlePendingChanged);
     return () => {
-      isActive = false;
+      window.removeEventListener(pendingPeerDexReceiptSyncEvent, handlePendingChanged);
     };
-  }, [
-    baseToken.address,
-    quoteToken.address,
-    baseToken.decimals,
-    quoteToken.decimals,
-    orderBookRefresh,
-  ]);
+  }, []);
+
+  useEffect(() => {
+    if (pendingReceiptSyncCount <= 0) {
+      return;
+    }
+
+    let cancelled = false;
+    let timeoutId: number | null = null;
+    let delayMs = 1000;
+
+    const runDrain = async () => {
+      try {
+        const changed = await drainPendingPeerDexReceiptSyncs();
+        if (cancelled) return;
+
+        const nextPendingCount = getPendingPeerDexReceiptSyncCount();
+        setPendingReceiptSyncCount(nextPendingCount);
+        if (changed) {
+          setOrderBookRefresh((current) => current + 1);
+        }
+        if (nextPendingCount > 0) {
+          delayMs = changed ? 1000 : Math.min(delayMs * 2, 30000);
+          timeoutId = window.setTimeout(() => {
+            void runDrain();
+          }, delayMs);
+        }
+      } catch (error) {
+        if (cancelled) return;
+        console.error(error);
+        delayMs = Math.min(delayMs * 2, 30000);
+        timeoutId = window.setTimeout(() => {
+          void runDrain();
+        }, delayMs);
+      }
+    };
+
+    const runDrainNow = () => {
+      if (cancelled) return;
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      delayMs = 1000;
+      void runDrain();
+    };
+
+    const handleFocus = () => {
+      if (getPendingPeerDexReceiptSyncCount() > 0) {
+        runDrainNow();
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && getPendingPeerDexReceiptSyncCount() > 0) {
+        runDrainNow();
+      }
+    };
+
+    runDrainNow();
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      cancelled = true;
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+      }
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [pendingReceiptSyncCount]);
+  const {
+    asks,
+    bids,
+    bestAsk,
+    bestBid,
+    loading: orderBookLoading,
+    error: orderBookError,
+  } = useMarketOrders({
+    baseToken,
+    quoteToken,
+    refreshTrigger: orderBookRefresh,
+  });
 
   const handleOrderClick = (order: Order) => {
     setSelectedOrders(prev => {
@@ -197,7 +192,19 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
 
   const isBuying = selectedOrders.length > 0 && selectedOrders[0].type === 'ask';
   const actionVariant = isBuying ? 'success' : 'danger'; 
-  const actionDescription = isBuying ? 'BUY FROM ASKS' : 'SELL TO BIDS';
+
+  const marketPrice = useMemo(() => {
+    if (bestAsk !== null && bestBid !== null) {
+      return (bestAsk + bestBid) / 2;
+    }
+    if (bestAsk !== null) {
+      return bestAsk;
+    }
+    if (bestBid !== null) {
+      return bestBid;
+    }
+    return null;
+  }, [bestAsk, bestBid]);
 
   const displayPrice = marketPrice ?? activeMarket.price;
   const displayPriceText = marketPrice === null ? '--' : displayPrice.toFixed(4);
@@ -224,13 +231,18 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
       {/* HEADER BAR - BLOCK STYLE */}
       <div className="bg-indigo-900/60 border-b-4 border-indigo-800 rounded-2xl p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shrink-0 shadow-xl">
          <div className="flex items-center gap-6">
-             <div className="flex items-center gap-3">
+             <div className="flex flex-col gap-2">
+               <div className="flex items-center gap-3">
                  <div className="w-10 h-10 bg-indigo-800 rounded-xl border-2 border-indigo-600 flex items-center justify-center text-xl shadow-inner">
                     🧱
                  </div>
                  <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight flex items-center gap-2 drop-shadow-md">
                      {baseToken.symbol}/{quoteToken.symbol}
                  </h1>
+               </div>
+               <p className="text-[11px] md:text-xs font-black uppercase tracking-[0.18em] text-indigo-300">
+                 Off-chain intents, on-chain settlement
+               </p>
              </div>
              
              <div className="hidden md:flex gap-8 text-xs">
@@ -264,11 +276,12 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
            <div className="flex-1 overflow-hidden relative min-h-0">
                <OrderBook 
                  market={activeMarket} 
-                 payToken={payToken}
-                 receiveToken={receiveToken}
+                 asks={asks}
+                 bids={bids}
+                 loading={orderBookLoading}
+                 error={orderBookError}
                  onOrderClick={handleOrderClick} 
-                 selectedOrderIds={selectedOrders.map(o => o.id)}
-                 refreshTrigger={orderBookRefresh}
+                 selectedOrderIds={selectedOrderIds}
                />
            </div>
            {selectedOrders.length > 0 && (
@@ -350,8 +363,8 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
                   baseToken={baseToken}
                   quoteToken={quoteToken}
                   refreshTrigger={orderBookRefresh}
-                  status="all"
-                  includeExpired={true}
+                  status="open"
+                  includeExpired={false}
                   emptyText="No orders yet"
                   mode="orders"
                 />
@@ -376,8 +389,8 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
             </div>
             <div className="flex-1 p-4">
                 <TradeInterface 
-                    payToken={payToken}
-                    receiveToken={receiveToken}
+                    payToken={baseToken}
+                    receiveToken={quoteToken}
                     market={activeMarket}
                     externalAmount={tradeAmount}
                     onAmountChange={setTradeAmount}

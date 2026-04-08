@@ -2,9 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import ConnectWallet from './ConnectWallet';
 
-interface HeaderProps {}
-
-const Header: React.FC<HeaderProps> = () => {
+const Header: React.FC = () => {
   return (
     <header className="sticky top-0 z-[60] bg-peer-bg/90 backdrop-blur-md border-b-4 border-indigo-900 p-3 sm:p-4">
       <div className="max-w-7xl mx-auto flex justify-between items-center gap-2">

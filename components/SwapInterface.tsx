@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useAccount, useBalance, usePublicClient } from 'wagmi';
+import { useAccount, usePublicClient } from 'wagmi';
 import { Address, erc20Abi, formatUnits, getAddress, parseUnits } from 'viem';
 import { Market, Order, Token } from '../types';
 import Button from './Button';
 import TokenIcon from './TokenIcon';
 import { MOSS_CONFIG } from '../mossConfig';
+import { ensurePeerDexRuntimeAccess, type Eip1193Provider } from '../runtime';
 import { signOffchainOrder } from '../services/offchainOrders';
 import { compactUiText, normalizeUiError } from '../uiFeedback';
+import { useWalletBalance } from '../hooks/useWalletBalance';
 
 interface TradeInterfaceProps {
   payToken: Token;
@@ -34,6 +36,8 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   const [reverseStatus, setReverseStatus] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [needsInstall, setNeedsInstall] = useState(false);
   const [reverseNeedsInstall, setReverseNeedsInstall] = useState(false);
+  const [accessHint, setAccessHint] = useState<'install' | 'enable' | null>(null);
+  const [reverseAccessHint, setReverseAccessHint] = useState<'install' | 'enable' | null>(null);
   const [receiveAmountInput, setReceiveAmountInput] = useState('');
   const [reversePayAmountInput, setReversePayAmountInput] = useState('');
   const [reverseReceiveAmountInput, setReverseReceiveAmountInput] = useState('');
@@ -49,72 +53,33 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   const [reverseExpiryTimestamp, setReverseExpiryTimestamp] = useState<number | null>(null);
   const [reverseExpiryDeadlineInput, setReverseExpiryDeadlineInput] = useState<string>('');
   const [reverseExpiryError, setReverseExpiryError] = useState<string | null>(null);
-  const { address: account } = useAccount();
+  const { address: account, connector } = useAccount();
   const publicClient = usePublicClient();
-  const payTokenAddress = payToken.address ? getAddress(payToken.address) : undefined;
-  const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
-
-  const ACCOUNT_VIEW_ABI = [
-    {
-      type: 'function',
-      name: 'registry',
-      stateMutability: 'view',
-      inputs: [],
-      outputs: [{ name: '', type: 'address' }],
-    },
-    {
-      type: 'function',
-      name: 'isAppEnabled',
-      stateMutability: 'view',
-      inputs: [{ name: 'app', type: 'address' }],
-      outputs: [{ name: '', type: 'bool' }],
-    },
-    {
-      type: 'function',
-      name: 'canExecuteApp',
-      stateMutability: 'view',
-      inputs: [{ name: 'app', type: 'address' }],
-      outputs: [{ name: '', type: 'bool' }],
-    },
-  ] as const;
-
-  const LOGIC_REGISTRY_ABI = [
-    {
-      type: 'function',
-      name: 'isEntitled',
-      stateMutability: 'view',
-      inputs: [
-        { name: 'wallet', type: 'address' },
-        { name: 'app', type: 'address' },
-      ],
-      outputs: [{ name: '', type: 'bool' }],
-    },
-  ] as const;
-
-  const { data: payBalance } = useBalance({
-    address: account,
-    token: payTokenAddress,
-    chainId: MOSS_CONFIG.CHAIN_ID,
-    query: { enabled: Boolean(account && payTokenAddress) },
+  const payBalanceQuery = useWalletBalance({
+    account,
+    tokenAddress: payToken.address,
+    decimals: payToken.decimals,
+    connector,
+    publicClient: publicClient ?? undefined,
+    enabled: Boolean(account && payToken.address),
   });
-  const receiveTokenAddress = receiveToken.address ? getAddress(receiveToken.address) : undefined;
-  const { data: receiveBalance } = useBalance({
-    address: account,
-    token: receiveTokenAddress,
-    chainId: MOSS_CONFIG.CHAIN_ID,
-    query: { enabled: Boolean(account && receiveTokenAddress) },
+  const receiveBalanceQuery = useWalletBalance({
+    account,
+    tokenAddress: receiveToken.address,
+    decimals: receiveToken.decimals,
+    connector,
+    publicClient: publicClient ?? undefined,
+    enabled: Boolean(account && receiveToken.address),
   });
 
   const formattedPayBalance = useMemo(() => {
-    if (!payBalance) return null;
-    const decimals = payBalance.decimals ?? payToken.decimals ?? 18;
-    return Number.parseFloat(formatUnits(payBalance.value ?? 0n, decimals)).toFixed(5);
-  }, [payBalance, payToken.decimals]);
+    if (!payBalanceQuery.data) return null;
+    return Number.parseFloat(formatUnits(payBalanceQuery.data.value, payBalanceQuery.data.decimals)).toFixed(5);
+  }, [payBalanceQuery.data]);
   const formattedReceiveBalance = useMemo(() => {
-    if (!receiveBalance) return null;
-    const decimals = receiveBalance.decimals ?? receiveToken.decimals ?? 18;
-    return Number.parseFloat(formatUnits(receiveBalance.value ?? 0n, decimals)).toFixed(5);
-  }, [receiveBalance, receiveToken.decimals]);
+    if (!receiveBalanceQuery.data) return null;
+    return Number.parseFloat(formatUnits(receiveBalanceQuery.data.value, receiveBalanceQuery.data.decimals)).toFixed(5);
+  }, [receiveBalanceQuery.data]);
 
   const computeQuotePerBase = (amountIn: number, amountOut: number, tokenIn: Token, tokenOut: Token) => {
     if (!amountIn || !amountOut) return 0;
@@ -188,60 +153,14 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   }, [reverseExpiryMode, reverseExpirySeconds, reverseExpiryTimestamp]);
 
   const ensureWalletSupportsPeerDex = async (wallet: Address) => {
-    if (!publicClient) {
-      return { ok: false, reason: 'RPC not initialized', code: 'rpc' };
-    }
-    const peerDexLogic = MOSS_CONFIG.CONTRACTS.peerDex;
-    if (!peerDexLogic || peerDexLogic === ZERO_ADDRESS) {
-      return { ok: false, reason: 'PeerDex configuration missing', code: 'config' };
-    }
-    try {
-      const code = await publicClient.getBytecode({ address: wallet });
-      if (!code || code === '0x') {
-        return { ok: false, reason: 'Moss wallet not deployed. Create wallet first.', code: 'deploy' };
-      }
-      const registry = (await publicClient.readContract({
-        address: wallet,
-        abi: ACCOUNT_VIEW_ABI,
-        functionName: 'registry',
-      })) as Address;
-      if (!registry || registry === ZERO_ADDRESS) {
-        return { ok: false, reason: 'Registry not configured.', code: 'registry' };
-      }
-
-      const entitled = (await publicClient.readContract({
-        address: registry,
-        abi: LOGIC_REGISTRY_ABI,
-        functionName: 'isEntitled',
-        args: [wallet, peerDexLogic],
-      })) as boolean;
-      if (!entitled) {
-        return { ok: false, reason: 'PeerDex not installed. Install in Moss Store first.', code: 'not-installed' };
-      }
-
-      const enabled = (await publicClient.readContract({
-        address: wallet,
-        abi: ACCOUNT_VIEW_ABI,
-        functionName: 'isAppEnabled',
-        args: [peerDexLogic],
-      })) as boolean;
-      if (!enabled) {
-        return { ok: false, reason: 'PeerDex installed but not enabled. Enable it in Settings first.', code: 'not-enabled' };
-      }
-
-      const executable = (await publicClient.readContract({
-        address: wallet,
-        abi: ACCOUNT_VIEW_ABI,
-        functionName: 'canExecuteApp',
-        args: [peerDexLogic],
-      })) as boolean;
-      if (!executable) {
-        return { ok: false, reason: 'PeerDex enabled but currently blocked by wallet policy.', code: 'policy' };
-      }
-      return { ok: true };
-    } catch {
-      return { ok: false, reason: 'Failed to read PeerDex permissions. Try again later.', code: 'read' };
-    }
+    const provider = (await connector?.getProvider?.().catch(() => undefined)) as
+      | Eip1193Provider
+      | undefined;
+    return ensurePeerDexRuntimeAccess({
+      wallet,
+      provider,
+      publicClient: publicClient ?? undefined,
+    });
   };
 
   const openExpirySettings = () => {
@@ -335,24 +254,27 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
     setProcessing,
     setStatus,
     setNeedsInstall,
+    setAccessHint,
     onClear,
   }: {
     payToken: Token;
     receiveToken: Token;
     amountInStr: string;
     amountOutStr: string;
-    payBalanceOverride?: typeof payBalance;
+    payBalanceOverride?: { value: bigint; decimals: number } | null;
     expiryMode: 'relative' | 'absolute' | 'never';
     expirySeconds: number;
     expiryTimestamp: number | null;
     setProcessing: (val: boolean) => void;
     setStatus: (val: { type: 'success' | 'error' | 'info'; text: string } | null) => void;
     setNeedsInstall: (val: boolean) => void;
+    setAccessHint: (val: 'install' | 'enable' | null) => void;
     onClear: () => void;
   }) => {
     setProcessing(true);
     setStatus(null);
     setNeedsInstall(false);
+    setAccessHint(null);
     try {
       if (!account) throw new Error('Connect wallet first');
       if (!payToken.address || !receiveToken.address) throw new Error('Select tokens');
@@ -364,7 +286,9 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
 
       const walletAccess = await ensureWalletSupportsPeerDex(getAddress(account) as Address);
       if (!walletAccess.ok) {
-        setNeedsInstall(walletAccess.code === 'not-installed');
+        const hint = walletAccess.code === 'not-installed' ? 'install' : walletAccess.code === 'not-enabled' ? 'enable' : null;
+        setNeedsInstall(Boolean(hint));
+        setAccessHint(hint);
         setStatus({
           type: 'error',
           text:
@@ -407,7 +331,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       if (!ownerProvider) throw new Error('No wallet found');
 
       const { signature } = await signOffchainOrder({
-        makerWallet: getAddress(account) as Address,
+        maker: getAddress(account) as Address,
         tokenIn: getAddress(payToken.address),
         tokenOut: getAddress(receiveToken.address),
         amountIn,
@@ -419,8 +343,8 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       });
 
       const payload = {
+        maker: getAddress(account),
         order: {
-          makerWallet: getAddress(account),
           tokenIn: getAddress(payToken.address),
           tokenOut: getAddress(receiveToken.address),
           amountIn: amountIn.toString(),
@@ -463,6 +387,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
     } catch (err: any) {
       console.error(err);
       setNeedsInstall(false);
+      setAccessHint(null);
       setStatus({ type: 'error', text: normalizeUiError(err?.shortMessage || err?.message, 'Action failed') });
     } finally {
       setProcessing(false);
@@ -475,13 +400,14 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       receiveToken,
       amountInStr: externalAmount,
       amountOutStr: receiveAmountInput,
-      payBalanceOverride: payBalance,
+      payBalanceOverride: payBalanceQuery.data ?? undefined,
       expiryMode,
       expirySeconds,
       expiryTimestamp,
       setProcessing: setIsProcessing,
       setStatus,
       setNeedsInstall,
+      setAccessHint,
       onClear: () => {
         onAmountChange('');
         setReceiveAmountInput('');
@@ -495,13 +421,14 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       receiveToken: payToken,
       amountInStr: reversePayAmountInput,
       amountOutStr: reverseReceiveAmountInput,
-      payBalanceOverride: receiveBalance,
+      payBalanceOverride: receiveBalanceQuery.data ?? undefined,
       expiryMode: reverseExpiryMode,
       expirySeconds: reverseExpirySeconds,
       expiryTimestamp: reverseExpiryTimestamp,
       setProcessing: setIsReverseProcessing,
       setStatus: setReverseStatus,
       setNeedsInstall: setReverseNeedsInstall,
+      setAccessHint: setReverseAccessHint,
       onClear: () => {
         setReversePayAmountInput('');
         setReverseReceiveAmountInput('');
@@ -538,14 +465,18 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
           )}
           {needsInstall && (
             <>
-              <div className="text-indigo-200 mt-2">Install PeerDex in Moss Store first.</div>
+              <div className="text-indigo-200 mt-2">
+                {accessHint === 'enable'
+                  ? 'Enable PeerDex in Moss Settings first.'
+                  : 'Install PeerDex in Moss Store first.'}
+              </div>
               <a
-                href="https://store.mossdapp.com"
+                href={accessHint === 'enable' ? 'https://mossdapp.com/app' : 'https://store.mossdapp.com'}
                 target="_blank"
                 rel="noreferrer"
                 className="mt-2 inline-flex items-center justify-center px-3 py-1 rounded-lg bg-peer-cyan text-indigo-900 text-[10px] font-black uppercase tracking-widest border-b-4 border-cyan-700 hover:opacity-90 transition-colors"
               >
-                Install in Moss Store
+                {accessHint === 'enable' ? 'Open Moss Settings' : 'Install in Moss Store'}
               </a>
             </>
           )}
@@ -852,14 +783,18 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
           )}
           {reverseNeedsInstall && (
             <>
-              <div className="text-indigo-200 mt-2">Install PeerDex in Moss Store first.</div>
+              <div className="text-indigo-200 mt-2">
+                {reverseAccessHint === 'enable'
+                  ? 'Enable PeerDex in Moss Settings first.'
+                  : 'Install PeerDex in Moss Store first.'}
+              </div>
               <a
-                href="https://store.mossdapp.com"
+                href={reverseAccessHint === 'enable' ? 'https://mossdapp.com/app' : 'https://store.mossdapp.com'}
                 target="_blank"
                 rel="noreferrer"
                 className="mt-2 inline-flex items-center justify-center px-3 py-1 rounded-lg bg-peer-cyan text-indigo-900 text-[10px] font-black uppercase tracking-widest border-b-4 border-cyan-700 hover:opacity-90 transition-colors"
               >
-                Install in Moss Store
+                {reverseAccessHint === 'enable' ? 'Open Moss Settings' : 'Install in Moss Store'}
               </a>
             </>
           )}

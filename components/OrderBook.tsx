@@ -1,29 +1,24 @@
-import React, { useEffect, useState } from 'react';
-import { Market, Order, Token } from '../types';
-import { formatUnits } from 'viem';
-import { MOSS_CONFIG } from '../mossConfig';
-import { compactUiText, normalizeUiError } from '../uiFeedback';
+import React, { useState } from 'react';
+import { Market, Order } from '../types';
 
 interface OrderBookProps {
   market: Market;
-  payToken: Token;
-  receiveToken: Token;
+  asks: Order[];
+  bids: Order[];
+  loading?: boolean;
+  error?: string | null;
   onOrderClick: (order: Order) => void;
-  onOrderFill?: (order: Order) => void;
   selectedOrderIds: string[];
-  refreshTrigger?: number;
 }
 
 interface OrderStripProps {
   order: Order;
   isBid: boolean;
-  market: Market;
   isSelected: boolean;
   onClick: () => void;
-  maxTotal?: number;
 }
 
-const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, market, isSelected, onClick, maxTotal = 100 }) => {
+const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, isSelected, onClick }) => {
   const sellAmount = isBid ? order.amount : order.total;
   const buyAmount = isBid ? order.total : order.amount;
   return (
@@ -78,142 +73,48 @@ const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, market, isSelecte
   );
 };
 
+const sameOrderList = (a: Order[], b: Order[]) => {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i];
+    const right = b[i];
+    if (
+      left.id !== right.id ||
+      left.price !== right.price ||
+      left.amount !== right.amount ||
+      left.total !== right.total ||
+      left.type !== right.type
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const sameSelectedIds = (a: string[], b: string[]) => {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+  return true;
+};
+
 const OrderBook: React.FC<OrderBookProps> = ({
   market,
-  payToken,
-  receiveToken,
+  asks,
+  bids,
+  loading = false,
+  error = null,
   onOrderClick,
-  onOrderFill,
   selectedOrderIds,
-  refreshTrigger = 0,
 }) => {
-  const [asks, setAsks] = useState<Order[]>([]);
-  const [bids, setBids] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   // View Settings
   const [viewMode, setViewMode] = useState<'both' | 'asks' | 'bids'>('both');
   const [depth, setDepth] = useState<number>(20);
-
-  useEffect(() => {
-    const fetchOrders = async () => {
-      // Use Market Base/Quote for parsing, not user selection
-      const baseAddr = market.base.address?.toLowerCase();
-      const quoteAddr = market.quote.address?.toLowerCase();
-      const baseDecimals = market.base.decimals ?? 18;
-      const quoteDecimals = market.quote.decimals ?? 18;
-
-      if (!baseAddr || !quoteAddr) return;
-
-      setLoading(true);
-      setError(null);
-      try {
-        const baseUrl = new URL(
-          MOSS_CONFIG.OFFCHAIN_API,
-          typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
-        );
-        const buildUrl = (tokenIn: string, tokenOut: string) => {
-          const url = new URL(baseUrl.toString());
-          url.searchParams.set('status', 'open');
-          url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
-          if (MOSS_CONFIG.CONTRACTS.peerDex && MOSS_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000') {
-            url.searchParams.set('logic', MOSS_CONFIG.CONTRACTS.peerDex);
-          }
-          url.searchParams.set('tokenIn', tokenIn);
-          url.searchParams.set('tokenOut', tokenOut);
-          url.searchParams.set('_t', Date.now().toString()); // Prevent caching
-          return url.toString();
-        };
-
-        const fetchSide = async (tokenIn: string, tokenOut: string) => {
-          const res = await fetch(buildUrl(tokenIn, tokenOut), { cache: 'no-store' });
-          const json = await res.json();
-          if (!res.ok) {
-            throw new Error(json?.error || `HTTP ${res.status}`);
-          }
-          return Array.isArray(json?.data) ? json.data : [];
-        };
-
-        const [sellSide, buySide] = await Promise.all([
-          fetchSide(baseAddr, quoteAddr),
-          fetchSide(quoteAddr, baseAddr),
-        ]);
-
-        const data = [...sellSide, ...buySide];
-        const parsed: Order[] = [];
-        data.forEach((item: any) => {
-          const amountIn = BigInt(item.amountIn ?? 0);
-          const amountOut = BigInt(item.amountOut ?? 0);
-          const filledIn = BigInt(item.filledIn ?? 0);
-          const filledOut = BigInt(item.filledOut ?? 0);
-          const tokenIn = String(item.tokenIn || '').toLowerCase();
-          const tokenOut = String(item.tokenOut || '').toLowerCase();
-          const makerWallet = item.maker || item.makerWallet;
-          const signature = typeof item.signature === 'string' ? item.signature : item.signature?.signature;
-          const remainingIn = amountIn > filledIn ? amountIn - filledIn : 0n;
-          const remainingOut = amountOut > filledOut ? amountOut - filledOut : 0n;
-
-          const raw = {
-            makerWallet,
-            tokenIn: item.tokenIn,
-            tokenOut: item.tokenOut,
-            amountIn: amountIn.toString(),
-            amountOut: amountOut.toString(),
-            expiry: item.expiry ?? '0',
-            nonce: item.nonce ?? '0',
-          };
-
-          // Ask: Maker Selling Base (tokenIn=Base) for Quote (tokenOut=Quote)
-          if (tokenIn === baseAddr && tokenOut === quoteAddr) {
-            const baseAmt = Number(formatUnits(remainingIn, baseDecimals)); 
-            const quoteAmt = Number(formatUnits(remainingOut, quoteDecimals));
-            if (baseAmt === 0 || quoteAmt === 0) return;
-            const price = quoteAmt / baseAmt; // Quote per Base
-            const totalNum = quoteAmt;
-            parsed.push({
-              id: item.orderHash || item.id,
-              maker: makerWallet,
-              price,
-              amount: baseAmt,
-              total: totalNum,
-              type: 'ask',
-              signature,
-              raw,
-            });
-          }
-
-          // Bid: Maker Buying Base (tokenIn=Quote) for Base (tokenOut=Base)
-          if (tokenIn === quoteAddr && tokenOut === baseAddr) {
-            const baseAmt = Number(formatUnits(remainingOut, baseDecimals)); // Maker receives Base
-            const quoteAmt = Number(formatUnits(remainingIn, quoteDecimals)); // Maker pays Quote
-            if (baseAmt === 0 || quoteAmt === 0) return;
-            const price = quoteAmt / baseAmt; // Quote per Base
-            const totalNum = quoteAmt;
-            parsed.push({
-              id: item.orderHash || item.id,
-              maker: makerWallet,
-              price,
-              amount: baseAmt,
-              total: totalNum,
-              type: 'bid',
-              signature,
-              raw,
-            });
-          }
-        });
-        setAsks(parsed.filter((o) => o.type === 'ask').sort((a, b) => a.price - b.price));
-        setBids(parsed.filter((o) => o.type === 'bid').sort((a, b) => b.price - a.price));
-      } catch (err: any) {
-        setError(normalizeUiError(err?.message, 'Failed to load orders', 140));
-        setAsks([]);
-        setBids([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchOrders();
-  }, [payToken.address, payToken.decimals, receiveToken.address, receiveToken.decimals, market.base.address, market.quote.address, market.base.decimals, market.quote.decimals, refreshTrigger]);
 
   // Derived lists based on view mode and depth
   const visibleAsks = React.useMemo(() => {
@@ -294,6 +195,11 @@ const OrderBook: React.FC<OrderBookProps> = ({
 
       {/* ORDER LIST CONTAINER */}
       <div className="flex-1 overflow-hidden flex flex-col relative px-2 py-2 min-h-0">
+         {error ? (
+           <div className="px-4 py-3 text-center text-xs font-bold text-peer-pink">
+             {error}
+           </div>
+         ) : null}
          <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col px-2 min-h-0">
             
             {/* ASKS (Red/Pink) */}
@@ -309,7 +215,6 @@ const OrderBook: React.FC<OrderBookProps> = ({
                          key={o.id} 
                          order={o} 
                          isBid={false} 
-                         market={market} 
                          isSelected={selectedOrderIds.includes(o.id)}
                          onClick={() => onOrderClick(o)}
                        />
@@ -338,7 +243,6 @@ const OrderBook: React.FC<OrderBookProps> = ({
                          key={o.id} 
                          order={o} 
                          isBid={true} 
-                         market={market} 
                          isSelected={selectedOrderIds.includes(o.id)}
                          onClick={() => onOrderClick(o)}
                        />
@@ -353,4 +257,14 @@ const OrderBook: React.FC<OrderBookProps> = ({
   );
 };
 
-export default OrderBook;
+export default React.memo(OrderBook, (prev, next) => {
+  return (
+    prev.market.base.symbol === next.market.base.symbol &&
+    prev.market.quote.symbol === next.market.quote.symbol &&
+    prev.loading === next.loading &&
+    prev.error === next.error &&
+    sameOrderList(prev.asks, next.asks) &&
+    sameOrderList(prev.bids, next.bids) &&
+    sameSelectedIds(prev.selectedOrderIds, next.selectedOrderIds)
+  );
+});

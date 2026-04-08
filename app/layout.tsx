@@ -7,7 +7,7 @@ import Footer from '@/components/Footer';
 
 export const metadata: Metadata = {
   title: 'PeerDex',
-  description: 'PeerDex off-chain order experience',
+  description: 'PeerDex intent-based exchange: off-chain signed intents, on-chain full-fill settlement through your own 7702-activated wallet.',
 };
 
 export default function RootLayout({
