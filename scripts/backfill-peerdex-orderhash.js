@@ -4,9 +4,10 @@ const { PrismaClient } = require('@prisma/client');
 const { hashTypedData } = require('viem');
 
 const prisma = new PrismaClient();
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
-const SIGNED_ORDER_TYPES = {
-  SignedOrder: [
+const ORDER_TYPES = {
+  TokenForTokenOrder: [
     { name: 'tokenIn', type: 'address' },
     { name: 'tokenOut', type: 'address' },
     { name: 'amountIn', type: 'uint256' },
@@ -14,6 +15,76 @@ const SIGNED_ORDER_TYPES = {
     { name: 'expiry', type: 'uint256' },
     { name: 'nonce', type: 'uint256' },
   ],
+  NativeForTokenOrder: [
+    { name: 'erc20', type: 'address' },
+    { name: 'nativeAmount', type: 'uint256' },
+    { name: 'tokenAmount', type: 'uint256' },
+    { name: 'expiry', type: 'uint256' },
+    { name: 'nonce', type: 'uint256' },
+  ],
+  TokenForNativeOrder: [
+    { name: 'erc20', type: 'address' },
+    { name: 'nativeAmount', type: 'uint256' },
+    { name: 'tokenAmount', type: 'uint256' },
+    { name: 'expiry', type: 'uint256' },
+    { name: 'nonce', type: 'uint256' },
+  ],
+};
+
+const getOrderKind = (tokenIn, tokenOut) => {
+  const inLower = String(tokenIn).toLowerCase();
+  const outLower = String(tokenOut).toLowerCase();
+  if (inLower === ZERO_ADDRESS && outLower === ZERO_ADDRESS) {
+    throw new Error('PeerDex does not support native/native orders');
+  }
+  if (inLower === ZERO_ADDRESS) return 'native_for_token';
+  if (outLower === ZERO_ADDRESS) return 'token_for_native';
+  return 'token_for_token';
+};
+
+const buildTypedOrder = (order) => {
+  const kind = getOrderKind(order.tokenIn, order.tokenOut);
+  if (kind === 'token_for_token') {
+    return {
+      kind,
+      primaryType: 'TokenForTokenOrder',
+      types: { TokenForTokenOrder: ORDER_TYPES.TokenForTokenOrder },
+      message: {
+        tokenIn: order.tokenIn,
+        tokenOut: order.tokenOut,
+        amountIn: order.amountIn,
+        amountOut: order.amountOut,
+        expiry: order.expiry,
+        nonce: BigInt(order.nonce),
+      },
+    };
+  }
+  if (kind === 'native_for_token') {
+    return {
+      kind,
+      primaryType: 'NativeForTokenOrder',
+      types: { NativeForTokenOrder: ORDER_TYPES.NativeForTokenOrder },
+      message: {
+        erc20: order.tokenOut,
+        nativeAmount: order.amountIn,
+        tokenAmount: order.amountOut,
+        expiry: order.expiry,
+        nonce: BigInt(order.nonce),
+      },
+    };
+  }
+  return {
+    kind,
+    primaryType: 'TokenForNativeOrder',
+    types: { TokenForNativeOrder: ORDER_TYPES.TokenForNativeOrder },
+    message: {
+      erc20: order.tokenIn,
+      nativeAmount: order.amountOut,
+      tokenAmount: order.amountIn,
+      expiry: order.expiry,
+      nonce: BigInt(order.nonce),
+    },
+  };
 };
 
 const loadEnvFile = (filename) => {
@@ -53,9 +124,16 @@ const main = async () => {
     loadEnvFile('.env');
   }
 
-  const orders = await prisma.order.findMany({
+  const existingTables = await prisma.$queryRawUnsafe(
+    "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('OpenOrder', 'Order')",
+  );
+  const tableNames = new Set((existingTables || []).map((row) => row.table_name));
+  if (!tableNames.has('OpenOrder')) {
+    throw new Error('OpenOrder table not found. Run the current Prisma migrations for the standalone PeerDex app first.');
+  }
+
+  const orders = await prisma.openOrder.findMany({
     select: {
-      id: true,
       maker: true,
       tokenIn: true,
       tokenOut: true,
@@ -65,20 +143,12 @@ const main = async () => {
       nonce: true,
       chainId: true,
       orderHash: true,
-      meta: true,
     },
   });
 
   let updated = 0;
   for (const order of orders) {
-    const message = {
-      tokenIn: order.tokenIn,
-      tokenOut: order.tokenOut,
-      amountIn: order.amountIn,
-      amountOut: order.amountOut,
-      expiry: order.expiry,
-      nonce: BigInt(order.nonce),
-    };
+    const typedOrder = buildTypedOrder(order);
     const eip712Hash = hashTypedData({
       domain: {
         name: 'PeerDex Order',
@@ -86,32 +156,26 @@ const main = async () => {
         chainId: BigInt(order.chainId),
         verifyingContract: order.maker,
       },
-      types: SIGNED_ORDER_TYPES,
-      primaryType: 'SignedOrder',
-      message,
+      types: typedOrder.types,
+      primaryType: typedOrder.primaryType,
+      message: typedOrder.message,
     });
     const eip712Buffer = toBuffer(eip712Hash);
-    const currentHash = normalizeBuffer(order.orderHash);
+    const currentHash = normalizeBuffer(Buffer.from(order.orderHash.slice(2), 'hex'));
     const needsHashUpdate =
       !currentHash || Buffer.compare(currentHash, eip712Buffer) !== 0;
-    const meta = order.meta && typeof order.meta === 'object' ? order.meta : {};
-    const needsMetaUpdate = meta.eip712Hash !== eip712Hash;
-    if (!needsHashUpdate && !needsMetaUpdate) continue;
+    if (!needsHashUpdate) continue;
 
-    await prisma.order.update({
-      where: { id: order.id },
+    await prisma.openOrder.update({
+      where: { orderHash: order.orderHash },
       data: {
-        orderHash: eip712Buffer,
-        meta: {
-          ...meta,
-          eip712Hash,
-        },
+        orderHash: eip712Hash,
       },
     });
     updated += 1;
   }
 
-  console.log(`Backfilled ${updated} orders with current EIP-712 orderHash`);
+  console.log(`Backfilled ${updated} open orders with current EIP-712 orderHash`);
 };
 
 main()

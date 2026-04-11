@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAddress, hashTypedData, isAddress, recoverTypedDataAddress } from 'viem';
+import { getAddress, isAddress, recoverTypedDataAddress } from 'viem';
 import { prisma } from '@/server/prisma';
 import { MOSS_CONFIG } from '@/mossConfig';
+import { buildPeerDexTypedData, getPeerDexOrderKind, hashPeerDexOrder } from '@/lib/peerdexOrder';
 import {
   applyDirectionalFilters,
   buildPairFilters,
@@ -15,27 +16,6 @@ import {
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-const SIGNED_ORDER_RPC_TYPES = {
-  EIP712Domain: [
-    { name: 'name', type: 'string' },
-    { name: 'version', type: 'string' },
-    { name: 'chainId', type: 'uint256' },
-    { name: 'verifyingContract', type: 'address' },
-  ],
-  SignedOrder: [
-    { name: 'tokenIn', type: 'address' },
-    { name: 'tokenOut', type: 'address' },
-    { name: 'amountIn', type: 'uint256' },
-    { name: 'amountOut', type: 'uint256' },
-    { name: 'expiry', type: 'uint256' },
-    { name: 'nonce', type: 'uint256' },
-  ],
-} as const;
-
-const SIGNED_ORDER_VIEM_TYPES = {
-  SignedOrder: SIGNED_ORDER_RPC_TYPES.SignedOrder,
-} as const;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -165,14 +145,13 @@ export async function POST(req: NextRequest) {
         { status: 400, headers: corsHeaders },
       );
     }
+    try {
+      getPeerDexOrderKind(tokenIn, tokenOut);
+    } catch (error: any) {
+      return NextResponse.json({ error: error?.message || 'Invalid order kind' }, { status: 400, headers: corsHeaders });
+    }
 
-    const domain = {
-      name: 'PeerDex Order',
-      version: '1',
-      chainId: BigInt(chainId),
-      verifyingContract: getAddress(maker),
-    };
-    const message = {
+    const normalizedOrder = {
       tokenIn: getAddress(tokenIn),
       tokenOut: getAddress(tokenOut),
       amountIn,
@@ -180,15 +159,17 @@ export async function POST(req: NextRequest) {
       expiry,
       nonce,
     };
+    const typedData = buildPeerDexTypedData({
+      maker: getAddress(maker),
+      chainId,
+      ...normalizedOrder,
+    });
 
-    const orderHash = normalizeHex(
-      hashTypedData({
-        domain,
-        types: SIGNED_ORDER_VIEM_TYPES,
-        primaryType: 'SignedOrder',
-        message,
-      }),
-    );
+    const orderHash = normalizeHex(hashPeerDexOrder({
+      maker: getAddress(maker),
+      chainId,
+      ...normalizedOrder,
+    }));
 
     const signatureInput = body.signature ?? body.makerSignature ?? '';
     if (!signatureInput || typeof signatureInput !== 'string') {
@@ -197,10 +178,10 @@ export async function POST(req: NextRequest) {
     const signature = normalizeHex(signatureInput);
 
     const recovered = await recoverTypedDataAddress({
-      domain,
-      types: SIGNED_ORDER_VIEM_TYPES,
-      primaryType: 'SignedOrder',
-      message,
+      domain: typedData.domain,
+      types: typedData.viemTypes as any,
+      primaryType: typedData.primaryType as any,
+      message: typedData.message as any,
       signature,
     }).catch(() => null);
     if (!recovered) {

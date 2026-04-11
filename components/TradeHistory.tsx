@@ -8,6 +8,10 @@ import {
   ensurePeerDexRuntimeAccess,
   type Eip1193Provider,
 } from '../runtime';
+import {
+  buildPeerDexContractOrder,
+  getPeerDexCancelFunctionName,
+} from '../lib/peerdexOrder';
 import { compactUiText } from '../uiFeedback';
 import { enqueuePeerDexReceiptSync, syncPeerDexReceipt } from '../receiptSync';
 
@@ -61,7 +65,7 @@ interface TradeHistoryProps {
 const PEER_DEX_ABI = [
   {
     type: 'function',
-    name: 'cancelSignedOrder',
+    name: 'cancelSignedTokenForTokenOrder',
     inputs: [
       {
         name: 'order',
@@ -71,6 +75,44 @@ const PEER_DEX_ABI = [
           { name: 'tokenOut', type: 'address' },
           { name: 'amountIn', type: 'uint256' },
           { name: 'amountOut', type: 'uint256' },
+          { name: 'expiry', type: 'uint256' },
+          { name: 'nonce', type: 'uint256' },
+        ],
+      },
+    ],
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    name: 'cancelSignedNativeForTokenOrder',
+    inputs: [
+      {
+        name: 'order',
+        type: 'tuple',
+        components: [
+          { name: 'erc20', type: 'address' },
+          { name: 'nativeAmount', type: 'uint256' },
+          { name: 'tokenAmount', type: 'uint256' },
+          { name: 'expiry', type: 'uint256' },
+          { name: 'nonce', type: 'uint256' },
+        ],
+      },
+    ],
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    name: 'cancelSignedTokenForNativeOrder',
+    inputs: [
+      {
+        name: 'order',
+        type: 'tuple',
+        components: [
+          { name: 'erc20', type: 'address' },
+          { name: 'nativeAmount', type: 'uint256' },
+          { name: 'tokenAmount', type: 'uint256' },
           { name: 'expiry', type: 'uint256' },
           { name: 'nonce', type: 'uint256' },
         ],
@@ -199,19 +241,19 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
     setActionTxHash(null);
     setCancelingId(row.id);
     try {
-      const normalizedOrder = {
+      const contractOrder = buildPeerDexContractOrder({
         tokenIn: getAddress(row.raw.tokenIn),
         tokenOut: getAddress(row.raw.tokenOut),
         amountIn: BigInt(row.raw.amountIn),
         amountOut: BigInt(row.raw.amountOut),
         expiry: BigInt(row.raw.expiry),
         nonce: BigInt(row.raw.nonce),
-      };
+      });
 
       const cancelData = encodeFunctionData({
         abi: PEER_DEX_ABI,
-        functionName: 'cancelSignedOrder',
-        args: [normalizedOrder],
+        functionName: getPeerDexCancelFunctionName(contractOrder.kind),
+        args: [contractOrder.order],
       });
 
       const txHash = await writeContractAsync({

@@ -12,16 +12,32 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const SIGNED_ORDER_FILLED_EVENT = parseAbiItem(
-  'event SignedOrderFilled(bytes32 indexed orderHash, address indexed buyer)',
+const TOKEN_FOR_TOKEN_FILLED_EVENT = parseAbiItem(
+  'event TokenForTokenOrderFilled(bytes32 indexed orderHash, address indexed buyer)',
 );
-const SIGNED_ORDER_CANCELLED_EVENT = parseAbiItem(
-  'event SignedOrderCancelled(bytes32 indexed orderHash)',
+const NATIVE_FOR_TOKEN_FILLED_EVENT = parseAbiItem(
+  'event NativeForTokenOrderFilled(bytes32 indexed orderHash, address indexed buyer)',
+);
+const TOKEN_FOR_NATIVE_FILLED_EVENT = parseAbiItem(
+  'event TokenForNativeOrderFilled(bytes32 indexed orderHash, address indexed buyer)',
+);
+const TOKEN_FOR_TOKEN_CANCELLED_EVENT = parseAbiItem(
+  'event TokenForTokenOrderCancelled(bytes32 indexed orderHash)',
+);
+const NATIVE_FOR_TOKEN_CANCELLED_EVENT = parseAbiItem(
+  'event NativeForTokenOrderCancelled(bytes32 indexed orderHash)',
+);
+const TOKEN_FOR_NATIVE_CANCELLED_EVENT = parseAbiItem(
+  'event TokenForNativeOrderCancelled(bytes32 indexed orderHash)',
 );
 
 type DecodedWebhookEvent =
-  | { eventName: 'SignedOrderFilled'; args: { orderHash: `0x${string}`; buyer: `0x${string}` } }
-  | { eventName: 'SignedOrderCancelled'; args: { orderHash: `0x${string}` } };
+  | { eventName: 'TokenForTokenOrderFilled'; args: { orderHash: `0x${string}`; buyer: `0x${string}` } }
+  | { eventName: 'NativeForTokenOrderFilled'; args: { orderHash: `0x${string}`; buyer: `0x${string}` } }
+  | { eventName: 'TokenForNativeOrderFilled'; args: { orderHash: `0x${string}`; buyer: `0x${string}` } }
+  | { eventName: 'TokenForTokenOrderCancelled'; args: { orderHash: `0x${string}` } }
+  | { eventName: 'NativeForTokenOrderCancelled'; args: { orderHash: `0x${string}` } }
+  | { eventName: 'TokenForNativeOrderCancelled'; args: { orderHash: `0x${string}` } };
 
 const normalizeLogs = (payload: any) => {
   if (Array.isArray(payload?.event?.logs)) return payload.event.logs;
@@ -117,7 +133,14 @@ export async function POST(req: NextRequest) {
             return null;
           }
           return decodeEventLog({
-            abi: [SIGNED_ORDER_FILLED_EVENT, SIGNED_ORDER_CANCELLED_EVENT],
+            abi: [
+              TOKEN_FOR_TOKEN_FILLED_EVENT,
+              NATIVE_FOR_TOKEN_FILLED_EVENT,
+              TOKEN_FOR_NATIVE_FILLED_EVENT,
+              TOKEN_FOR_TOKEN_CANCELLED_EVENT,
+              NATIVE_FOR_TOKEN_CANCELLED_EVENT,
+              TOKEN_FOR_NATIVE_CANCELLED_EVENT,
+            ],
             data: log.data as `0x${string}`,
             topics,
           }) as DecodedWebhookEvent;
@@ -141,7 +164,7 @@ export async function POST(req: NextRequest) {
 
       const createdAt = new Date();
 
-      if (decoded.eventName === 'SignedOrderFilled') {
+      if (decoded.eventName.endsWith('Filled')) {
         const args = decoded.args as { orderHash: `0x${string}`; buyer: `0x${string}` };
         const result = await applyOrderFill({
           orderHash: args.orderHash,
@@ -158,7 +181,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      if (decoded.eventName === 'SignedOrderCancelled') {
+      if (decoded.eventName.endsWith('Cancelled')) {
         const args = decoded.args as { orderHash: `0x${string}` };
         const result = await applyOrderCancellation({
           orderHash: args.orderHash,

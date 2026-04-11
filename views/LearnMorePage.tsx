@@ -27,7 +27,7 @@ const steps = [
 
 const notes = [
   'Connected address = trading wallet. There is no separate in-app factory wallet flow anymore.',
-  'Best first market: WETH/USDC. If you need ETH exposure, wrap to WETH first on /wrap.',
+  'Good first markets: ETH/USDC or ETH/USDT. Native ETH settlement now works directly.',
   'PeerDex is an intent-based exchange, not an AMM and not a fully on-chain orderbook.',
   'Posting an order really means signing and relaying an off-chain intent.',
   'Only fills and cancellations are on-chain.',
@@ -41,7 +41,7 @@ const checkpoints = [
   },
   {
     title: 'What The Intent Is',
-    body: 'The maker signs a six-field EIP-712 intent: tokenIn, tokenOut, amountIn, amountOut, expiry, nonce. The maker address itself is the verifying contract, so the intent is bound to that wallet.',
+    body: 'The maker signs one of three EIP-712 intents: token/token, native/token, or token/native. The maker address itself is the verifying contract, so the intent is bound to that wallet.',
   },
   {
     title: 'What Costs Gas',
@@ -73,8 +73,8 @@ const LearnMorePage: React.FC = () => {
             This page matches the current app and contract flow: use your own wallet, activate it with Moss 7702, sign intents off-chain, and settle them on-chain only when matched.
           </p>
           <div className="flex flex-col sm:flex-row gap-4">
-            <Link href="/trade/WETH-USDC" className={entryLinkClass}>
-              START WITH WETH/USDC
+            <Link href="/trade/ETH-USDC" className={entryLinkClass}>
+              START WITH ETH/USDC
             </Link>
             <a
               href="https://store.mossdapp.com"

@@ -16,6 +16,15 @@ export const getTokenLogo = (symbol?: string) =>
 
 export const TOKENS: Token[] = [
   {
+    symbol: 'ETH',
+    name: 'Ether',
+    address: ZERO_ADDRESS,
+    decimals: 18,
+    color: 'bg-slate-500',
+    textColor: 'text-slate-100',
+    icon: getTokenLogo('ETH'),
+  },
+  {
     symbol: 'WETH',
     name: 'Wrapped Ether',
     address: MOSS_CONFIG.CONTRACTS.weth !== ZERO_ADDRESS ? MOSS_CONFIG.CONTRACTS.weth : undefined,
@@ -45,10 +54,10 @@ export const TOKENS: Token[] = [
 ];
 
 export const POPULAR_PAIRS = [
+  { base: 'ETH', quote: 'USDC' },
+  { base: 'ETH', quote: 'USDT' },
   { base: 'WETH', quote: 'USDC' },
-  { base: 'WETH', quote: 'USDT' },
   { base: 'USDC', quote: 'USDT' },
-  { base: 'USDT', quote: 'USDC' },
 ];
 
 // Helper to determine Base/Quote priority

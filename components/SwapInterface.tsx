@@ -7,6 +7,7 @@ import TokenIcon from './TokenIcon';
 import { MOSS_CONFIG } from '../mossConfig';
 import { ensurePeerDexRuntimeAccess, type Eip1193Provider } from '../runtime';
 import { signOffchainOrder } from '../services/offchainOrders';
+import { isNativeAsset } from '../lib/peerdexOrder';
 import { compactUiText, normalizeUiError } from '../uiFeedback';
 import { useWalletBalance } from '../hooks/useWalletBalance';
 
@@ -228,6 +229,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   };
 
   const getDecimals = async (token: Token) => {
+    if (token.address && isNativeAsset(token.address)) return 18;
     if (token.decimals !== undefined) return token.decimals;
     if (!publicClient || !token.address) return 18;
     try {

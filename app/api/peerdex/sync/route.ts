@@ -12,13 +12,32 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const SIGNED_ORDER_FILLED_EVENT = parseAbiItem(
-  'event SignedOrderFilled(bytes32 indexed orderHash, address indexed buyer)',
+const TOKEN_FOR_TOKEN_FILLED_EVENT = parseAbiItem(
+  'event TokenForTokenOrderFilled(bytes32 indexed orderHash, address indexed buyer)',
 );
-const SIGNED_ORDER_CANCELLED_EVENT = parseAbiItem(
-  'event SignedOrderCancelled(bytes32 indexed orderHash)',
+const NATIVE_FOR_TOKEN_FILLED_EVENT = parseAbiItem(
+  'event NativeForTokenOrderFilled(bytes32 indexed orderHash, address indexed buyer)',
 );
-const SYNC_EVENT_ABI = [SIGNED_ORDER_FILLED_EVENT, SIGNED_ORDER_CANCELLED_EVENT] as const;
+const TOKEN_FOR_NATIVE_FILLED_EVENT = parseAbiItem(
+  'event TokenForNativeOrderFilled(bytes32 indexed orderHash, address indexed buyer)',
+);
+const TOKEN_FOR_TOKEN_CANCELLED_EVENT = parseAbiItem(
+  'event TokenForTokenOrderCancelled(bytes32 indexed orderHash)',
+);
+const NATIVE_FOR_TOKEN_CANCELLED_EVENT = parseAbiItem(
+  'event NativeForTokenOrderCancelled(bytes32 indexed orderHash)',
+);
+const TOKEN_FOR_NATIVE_CANCELLED_EVENT = parseAbiItem(
+  'event TokenForNativeOrderCancelled(bytes32 indexed orderHash)',
+);
+const SYNC_EVENT_ABI = [
+  TOKEN_FOR_TOKEN_FILLED_EVENT,
+  NATIVE_FOR_TOKEN_FILLED_EVENT,
+  TOKEN_FOR_NATIVE_FILLED_EVENT,
+  TOKEN_FOR_TOKEN_CANCELLED_EVENT,
+  NATIVE_FOR_TOKEN_CANCELLED_EVENT,
+  TOKEN_FOR_NATIVE_CANCELLED_EVENT,
+] as const;
 
 type SyncCounts = {
   filled: number;
@@ -37,8 +56,12 @@ type CancelledLogArgs = {
 };
 
 type DecodedSyncEvent =
-  | { eventName: 'SignedOrderFilled'; args: FilledLogArgs }
-  | { eventName: 'SignedOrderCancelled'; args: CancelledLogArgs };
+  | { eventName: 'TokenForTokenOrderFilled'; args: FilledLogArgs }
+  | { eventName: 'NativeForTokenOrderFilled'; args: FilledLogArgs }
+  | { eventName: 'TokenForNativeOrderFilled'; args: FilledLogArgs }
+  | { eventName: 'TokenForTokenOrderCancelled'; args: CancelledLogArgs }
+  | { eventName: 'NativeForTokenOrderCancelled'; args: CancelledLogArgs }
+  | { eventName: 'TokenForNativeOrderCancelled'; args: CancelledLogArgs };
 
 const emptyCounts = (): SyncCounts => ({
   filled: 0,
@@ -126,9 +149,9 @@ async function syncReceipt(chainId: number, txHash: `0x${string}`, logic: string
       continue;
     }
 
-    if (decoded.eventName === 'SignedOrderFilled') {
+    if (decoded.eventName.endsWith('Filled')) {
       await applyFilledLog(decoded.args, receipt.transactionHash, counts, logic, createdAt);
-    } else if (decoded.eventName === 'SignedOrderCancelled') {
+    } else if (decoded.eventName.endsWith('Cancelled')) {
       await applyCancelledLog(decoded.args, counts, logic, createdAt);
     }
   }
@@ -220,12 +243,40 @@ export async function GET(req: NextRequest) {
       const chunkTo = cursor + chunkSize - 1n > toBlock ? toBlock : cursor + chunkSize - 1n;
       const [filledLogs, cancelledLogs] = await Promise.all([
         client.getLogs({
-          event: SIGNED_ORDER_FILLED_EVENT,
+          address: logic ?? undefined,
+          event: TOKEN_FOR_TOKEN_FILLED_EVENT,
           fromBlock: cursor,
           toBlock: chunkTo,
         }),
         client.getLogs({
-          event: SIGNED_ORDER_CANCELLED_EVENT,
+          address: logic ?? undefined,
+          event: TOKEN_FOR_TOKEN_CANCELLED_EVENT,
+          fromBlock: cursor,
+          toBlock: chunkTo,
+        }),
+      ]);
+      const [nativeForTokenFilledLogs, tokenForNativeFilledLogs, nativeForTokenCancelledLogs, tokenForNativeCancelledLogs] = await Promise.all([
+        client.getLogs({
+          address: logic ?? undefined,
+          event: NATIVE_FOR_TOKEN_FILLED_EVENT,
+          fromBlock: cursor,
+          toBlock: chunkTo,
+        }),
+        client.getLogs({
+          address: logic ?? undefined,
+          event: TOKEN_FOR_NATIVE_FILLED_EVENT,
+          fromBlock: cursor,
+          toBlock: chunkTo,
+        }),
+        client.getLogs({
+          address: logic ?? undefined,
+          event: NATIVE_FOR_TOKEN_CANCELLED_EVENT,
+          fromBlock: cursor,
+          toBlock: chunkTo,
+        }),
+        client.getLogs({
+          address: logic ?? undefined,
+          event: TOKEN_FOR_NATIVE_CANCELLED_EVENT,
           fromBlock: cursor,
           toBlock: chunkTo,
         }),
@@ -242,7 +293,7 @@ export async function GET(req: NextRequest) {
         return date;
       };
 
-      for (const log of filledLogs) {
+      for (const log of [...filledLogs, ...nativeForTokenFilledLogs, ...tokenForNativeFilledLogs]) {
         const args = log.args as FilledLogArgs;
         if (!args?.orderHash || !args?.buyer || !log.transactionHash) {
           continue;
@@ -251,7 +302,7 @@ export async function GET(req: NextRequest) {
         await applyFilledLog(args, log.transactionHash, counts, logic, createdAt);
       }
 
-      for (const log of cancelledLogs) {
+      for (const log of [...cancelledLogs, ...nativeForTokenCancelledLogs, ...tokenForNativeCancelledLogs]) {
         const args = log.args as CancelledLogArgs;
         if (!args?.orderHash || !log.transactionHash) {
           continue;

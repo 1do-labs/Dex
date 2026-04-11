@@ -1,25 +1,5 @@
-import { Address, getAddress, hashTypedData } from 'viem';
-
-const SIGNED_ORDER_TYPE_FIELDS = [
-  { name: 'tokenIn', type: 'address' },
-  { name: 'tokenOut', type: 'address' },
-  { name: 'amountIn', type: 'uint256' },
-  { name: 'amountOut', type: 'uint256' },
-  { name: 'expiry', type: 'uint256' },
-  { name: 'nonce', type: 'uint256' },
-] as const;
-
-export const SIGNED_ORDER_TYPES = {
-  EIP712Domain: [
-    { name: 'name', type: 'string' },
-    { name: 'version', type: 'string' },
-    { name: 'chainId', type: 'uint256' },
-    { name: 'verifyingContract', type: 'address' },
-  ] as const,
-  SignedOrder: SIGNED_ORDER_TYPE_FIELDS,
-} as const;
-
-const SIGNED_ORDER_PRIMARY_TYPE = 'SignedOrder' as const;
+import { Address, getAddress } from 'viem';
+import { buildPeerDexTypedData, hashPeerDexOrder } from '../lib/peerdexOrder';
 
 const normalizeTypedDataValue = (value: unknown): unknown => {
   if (typeof value === 'bigint') return value.toString();
@@ -83,34 +63,35 @@ export const signOffchainOrder = async ({
         })) as string[])[0],
       );
 
-  const typedData = {
-    domain: {
-      name: 'PeerDex Order',
-      version: '1',
-      chainId,
-      verifyingContract: maker,
-    },
-    types: SIGNED_ORDER_TYPES,
-    primaryType: SIGNED_ORDER_PRIMARY_TYPE,
-    message: {
-      tokenIn,
-      tokenOut,
-      amountIn,
-      amountOut,
-      expiry,
-      nonce,
-    },
-  };
-  const payload = serializeTypedDataV4(typedData);
+  const typedData = buildPeerDexTypedData({
+    maker,
+    chainId,
+    tokenIn,
+    tokenOut,
+    amountIn,
+    amountOut,
+    expiry,
+    nonce,
+  });
+  const payload = serializeTypedDataV4({
+    domain: typedData.domain,
+    types: typedData.rpcTypes,
+    primaryType: typedData.primaryType,
+    message: typedData.message,
+  });
   const rawSignature = (await ownerProvider.request({
     method: 'eth_signTypedData_v4',
     params: [owner, payload],
   })) as `0x${string}`;
-  const hash = hashTypedData({
-    domain: typedData.domain,
-    types: { SignedOrder: SIGNED_ORDER_TYPE_FIELDS } as const,
-    primaryType: typedData.primaryType,
-    message: typedData.message,
+  const hash = hashPeerDexOrder({
+    maker,
+    chainId,
+    tokenIn,
+    tokenOut,
+    amountIn,
+    amountOut,
+    expiry,
+    nonce,
   });
 
   return { signature: rawSignature, rawSignature, hash, typedData };

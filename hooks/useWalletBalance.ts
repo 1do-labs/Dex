@@ -9,6 +9,7 @@ import {
 } from 'viem';
 import type { PublicClient } from 'viem';
 import type { Eip1193Provider } from '../runtime';
+import { ZERO_ADDRESS } from '../lib/peerdexOrder';
 
 type BalanceData = {
   value: bigint;
@@ -127,7 +128,7 @@ export function useWalletBalance(params: UseWalletBalanceParams) {
         | undefined;
       const account = getAddress(params.account);
 
-      if (!params.tokenAddress) {
+      if (!params.tokenAddress || getAddress(params.tokenAddress) === ZERO_ADDRESS) {
         const balance = await readNativeBalance({
           account,
           provider,

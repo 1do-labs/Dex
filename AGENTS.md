@@ -16,7 +16,7 @@
 - 所有数据结构在 `types.ts` 复用/扩展；组件文件 PascalCase，变量/函数 camelCase。
 - Keep 2-space indentation, existing semicolon style, and reuse the current utility class patterns for consistent visuals.
 - 当前设计默认对齐 Moss 7702 账户模型，不要再引入旧 factory / SCW / predicted wallet 语义。
-- 当前订单模型是 full-fill-only：`SignedOrder(tokenIn, tokenOut, amountIn, amountOut, expiry, nonce)`，`maker` 在签名域的 `verifyingContract` 上，不在订单 struct 内。
+- 当前订单模型是 full-fill-only：支持 `token/token`、`native/token`、`token/native` 三类 intent；`maker` 在签名域的 `verifyingContract` 上，不在订单 struct 内。
 
 ## Testing Guidelines
 - 当前无自动化测试；新增复杂逻辑时可按需添加 Vitest/RTL（`*.test.tsx`）或保证手动验证。

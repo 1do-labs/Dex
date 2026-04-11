@@ -36,9 +36,8 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
   // Parse Market ID
   const { baseToken, quoteToken } = useMemo(() => {
     const [b, q] = marketId.split('-');
-    const normalizeSymbol = (symbol: string) => (symbol === 'ETH' ? 'WETH' : symbol);
-    const baseSymbol = normalizeSymbol(b || '');
-    const quoteSymbol = normalizeSymbol(q || '');
+    const baseSymbol = b || '';
+    const quoteSymbol = q || '';
     const base = TOKENS.find(t => t.symbol === baseSymbol) || TOKENS[0];
     const quote = TOKENS.find(t => t.symbol === quoteSymbol) || TOKENS[1];
     return { baseToken: base, quoteToken: quote };

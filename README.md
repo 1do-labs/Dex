@@ -15,14 +15,30 @@ Standalone Next.js frontend and off-chain intent relay for the current Moss Peer
 
 ## Signed Order Shape
 
-Maker signs this EIP-712 intent payload:
+Maker signs one of these EIP-712 intent payloads:
 
 ```ts
-SignedOrder(
+TokenForTokenOrder(
   address tokenIn,
   address tokenOut,
   uint256 amountIn,
   uint256 amountOut,
+  uint256 expiry,
+  uint256 nonce
+)
+
+NativeForTokenOrder(
+  address erc20,
+  uint256 nativeAmount,
+  uint256 tokenAmount,
+  uint256 expiry,
+  uint256 nonce
+)
+
+TokenForNativeOrder(
+  address erc20,
+  uint256 nativeAmount,
+  uint256 tokenAmount,
   uint256 expiry,
   uint256 nonce
 )
@@ -49,9 +65,9 @@ This POST is intent publication only. It is off-chain and does not cost gas.
 ### Buyer
 
 1. Select an existing order.
-2. Buyer wallet calls `executeWithTokenPull(...)`.
-3. That call targets the maker wallet and forwards `executeApp(PeerDex, fillSignedOrderAsBuyer(...))`.
-4. PeerDex pulls the buyer asset, validates the maker signature, and settles atomically.
+2. If buyer pays ERC20, buyer wallet calls `executeWithTokenPull(...)`.
+3. If buyer pays native ETH, buyer wallet calls maker runtime `executeApp(PeerDex, ...)` with `value`.
+4. PeerDex validates the maker signature and settles atomically.
 
 Settlement and cancellation are on-chain and do cost gas. In other words, PeerDex uses off-chain intent discovery plus on-chain execution, not pool-based AMM execution.
 
@@ -77,7 +93,7 @@ This split is intentional: hot-path reads for open intents should not need anti-
 - `GET /api/peerdex/trades`
   - reads synced trade history
 - `GET /api/peerdex/sync`
-  - syncs `SignedOrderFilled(bytes32,address)` and `SignedOrderCancelled(bytes32)` from chain
+  - syncs `TokenForTokenOrderFilled/Cancelled`, `NativeForTokenOrderFilled/Cancelled`, `TokenForNativeOrderFilled/Cancelled` from chain
 - `POST /api/peerdex/webhook/alchemy`
   - optional webhook ingestion path for the same event model
 
@@ -142,8 +158,8 @@ npx prisma generate
 
 ## User-Facing Notes
 
-- This app currently supports ERC20/ERC20 intent trading. If you want ETH exposure, use `/wrap` and trade with WETH.
-- Best first sanity path on Sepolia is `WETH/USDC`.
+- This app supports `ERC20/ERC20`, `ETH/ERC20`, and `ERC20/ETH` intent trading.
+- Best first sanity path on Sepolia is `ETH/USDC`.
 - If the UI says runtime is not active, the connected address has not activated Moss 7702 yet.
 - Runtime/access checks are now provider-first: the app reads `eth_getCode` / `eth_call` from the connected wallet provider first, then falls back to the configured RPC.
 - If the UI says install or enable PeerDex, fix that in Moss Store / Settings first.

@@ -58,13 +58,10 @@ This file handles environment-specific settings, primarily targeting the **Sepol
 
 ## Current Order Model
 
-- Signed order type:
-  - `tokenIn`
-  - `tokenOut`
-  - `amountIn`
-  - `amountOut`
-  - `expiry`
-  - `nonce`
+- Signed order families:
+  - `TokenForTokenOrder(tokenIn, tokenOut, amountIn, amountOut, expiry, nonce)`
+  - `NativeForTokenOrder(erc20, nativeAmount, tokenAmount, expiry, nonce)`
+  - `TokenForNativeOrder(erc20, nativeAmount, tokenAmount, expiry, nonce)`
 - `maker` is outside the signed struct and is used as `verifyingContract`.
 - `orderHash` is the EIP-712 digest.
 - The current app is **full-fill-only**. No partial fill logic remains in storage or UI.
@@ -73,8 +70,9 @@ This file handles environment-specific settings, primarily targeting the **Sepol
 
 - `OrderStatus` is only `open | filled | cancelled | expired`.
 - On-chain sync listens for:
-  - `SignedOrderFilled(bytes32 indexed orderHash, address indexed buyer)`
-  - `SignedOrderCancelled(bytes32 indexed orderHash)`
+  - `TokenForTokenOrderFilled/Cancelled`
+  - `NativeForTokenOrderFilled/Cancelled`
+  - `TokenForNativeOrderFilled/Cancelled`
 - Prisma models are:
   - `Order`
   - `Trade`
