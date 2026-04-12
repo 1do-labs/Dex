@@ -149,10 +149,17 @@ async function syncReceipt(chainId: number, txHash: `0x${string}`, logic: string
       continue;
     }
 
-    if (decoded.eventName.endsWith('Filled')) {
-      await applyFilledLog(decoded.args, receipt.transactionHash, counts, logic, createdAt);
-    } else if (decoded.eventName.endsWith('Cancelled')) {
-      await applyCancelledLog(decoded.args, counts, logic, createdAt);
+    switch (decoded.eventName) {
+      case 'TokenForTokenOrderFilled':
+      case 'NativeForTokenOrderFilled':
+      case 'TokenForNativeOrderFilled':
+        await applyFilledLog(decoded.args, receipt.transactionHash, counts, logic, createdAt);
+        break;
+      case 'TokenForTokenOrderCancelled':
+      case 'NativeForTokenOrderCancelled':
+      case 'TokenForNativeOrderCancelled':
+        await applyCancelledLog(decoded.args, counts, logic, createdAt);
+        break;
     }
   }
 
@@ -239,17 +246,18 @@ export async function GET(req: NextRequest) {
     }
 
     const counts = emptyCounts();
+    const addressFilter = (logic ?? undefined) as `0x${string}` | undefined;
     for (let cursor = fromBlock; cursor <= toBlock; cursor += chunkSize) {
       const chunkTo = cursor + chunkSize - 1n > toBlock ? toBlock : cursor + chunkSize - 1n;
       const [filledLogs, cancelledLogs] = await Promise.all([
         client.getLogs({
-          address: logic ?? undefined,
+          address: addressFilter,
           event: TOKEN_FOR_TOKEN_FILLED_EVENT,
           fromBlock: cursor,
           toBlock: chunkTo,
         }),
         client.getLogs({
-          address: logic ?? undefined,
+          address: addressFilter,
           event: TOKEN_FOR_TOKEN_CANCELLED_EVENT,
           fromBlock: cursor,
           toBlock: chunkTo,
@@ -257,25 +265,25 @@ export async function GET(req: NextRequest) {
       ]);
       const [nativeForTokenFilledLogs, tokenForNativeFilledLogs, nativeForTokenCancelledLogs, tokenForNativeCancelledLogs] = await Promise.all([
         client.getLogs({
-          address: logic ?? undefined,
+          address: addressFilter,
           event: NATIVE_FOR_TOKEN_FILLED_EVENT,
           fromBlock: cursor,
           toBlock: chunkTo,
         }),
         client.getLogs({
-          address: logic ?? undefined,
+          address: addressFilter,
           event: TOKEN_FOR_NATIVE_FILLED_EVENT,
           fromBlock: cursor,
           toBlock: chunkTo,
         }),
         client.getLogs({
-          address: logic ?? undefined,
+          address: addressFilter,
           event: NATIVE_FOR_TOKEN_CANCELLED_EVENT,
           fromBlock: cursor,
           toBlock: chunkTo,
         }),
         client.getLogs({
-          address: logic ?? undefined,
+          address: addressFilter,
           event: TOKEN_FOR_NATIVE_CANCELLED_EVENT,
           fromBlock: cursor,
           toBlock: chunkTo,

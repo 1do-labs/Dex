@@ -15,10 +15,14 @@ export type WalletModeDetails = {
 };
 
 export type Eip1193Provider = {
+  isMetaMask?: boolean;
   request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
 };
 
-type ReadablePublicClient = Pick<PublicClient, 'getCode' | 'readContract'>;
+type ReadablePublicClient = {
+  getCode: PublicClient['getCode'];
+  readContract: (args: any) => Promise<unknown>;
+};
 
 export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000' as const;
 const EIP7702_PREFIX = '0xef0100';
@@ -155,10 +159,10 @@ const readContractWithProvider = async <TAbi extends readonly unknown[]>(params:
   if (params.provider?.request) {
     try {
       const data = encodeFunctionData({
-        abi: params.abi as never,
-        functionName: params.functionName as never,
-        args: (params.args || []) as never,
-      });
+        abi: params.abi as any,
+        functionName: params.functionName as any,
+        args: (params.args || []) as any,
+      } as any);
       const result = await params.provider.request({
         method: 'eth_call',
         params: [
@@ -171,10 +175,10 @@ const readContractWithProvider = async <TAbi extends readonly unknown[]>(params:
       });
       if (typeof result === 'string') {
         return decodeFunctionResult({
-          abi: params.abi as never,
-          functionName: params.functionName as never,
+          abi: params.abi as any,
+          functionName: params.functionName as any,
           data: result as Hex,
-        });
+        } as any);
       }
     } catch {
       // Fall through to the public client fallback.
@@ -187,10 +191,10 @@ const readContractWithProvider = async <TAbi extends readonly unknown[]>(params:
 
   return params.publicClient.readContract({
     address: params.address,
-    abi: params.abi as never,
-    functionName: params.functionName as never,
-    args: (params.args || []) as never,
-  });
+    abi: params.abi as any,
+    functionName: params.functionName as any,
+    args: (params.args || []) as any,
+  } as any);
 };
 
 export type AppRuntimeAccess = {

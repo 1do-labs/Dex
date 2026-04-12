@@ -1,7 +1,7 @@
-import { createPublicClient, http } from 'viem';
+import { createPublicClient, http, type Chain } from 'viem';
 import { mainnet, sepolia } from 'viem/chains';
 
-const CHAIN_MAP: Record<number, typeof mainnet> = {
+const CHAIN_MAP: Record<number, Chain> = {
   1: mainnet,
   11155111: sepolia,
 };

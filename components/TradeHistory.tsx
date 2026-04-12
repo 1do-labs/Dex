@@ -10,8 +10,8 @@ import {
 } from '../runtime';
 import {
   buildPeerDexContractOrder,
-  getPeerDexCancelFunctionName,
 } from '../lib/peerdexOrder';
+import { PEER_DEX_ABI } from '../lib/peerdexAbi';
 import { compactUiText } from '../uiFeedback';
 import { enqueuePeerDexReceiptSync, syncPeerDexReceipt } from '../receiptSync';
 
@@ -62,67 +62,6 @@ interface TradeHistoryProps {
   mode?: 'orders' | 'trades';
 }
 
-const PEER_DEX_ABI = [
-  {
-    type: 'function',
-    name: 'cancelSignedTokenForTokenOrder',
-    inputs: [
-      {
-        name: 'order',
-        type: 'tuple',
-        components: [
-          { name: 'tokenIn', type: 'address' },
-          { name: 'tokenOut', type: 'address' },
-          { name: 'amountIn', type: 'uint256' },
-          { name: 'amountOut', type: 'uint256' },
-          { name: 'expiry', type: 'uint256' },
-          { name: 'nonce', type: 'uint256' },
-        ],
-      },
-    ],
-    outputs: [],
-    stateMutability: 'nonpayable',
-  },
-  {
-    type: 'function',
-    name: 'cancelSignedNativeForTokenOrder',
-    inputs: [
-      {
-        name: 'order',
-        type: 'tuple',
-        components: [
-          { name: 'erc20', type: 'address' },
-          { name: 'nativeAmount', type: 'uint256' },
-          { name: 'tokenAmount', type: 'uint256' },
-          { name: 'expiry', type: 'uint256' },
-          { name: 'nonce', type: 'uint256' },
-        ],
-      },
-    ],
-    outputs: [],
-    stateMutability: 'nonpayable',
-  },
-  {
-    type: 'function',
-    name: 'cancelSignedTokenForNativeOrder',
-    inputs: [
-      {
-        name: 'order',
-        type: 'tuple',
-        components: [
-          { name: 'erc20', type: 'address' },
-          { name: 'nativeAmount', type: 'uint256' },
-          { name: 'tokenAmount', type: 'uint256' },
-          { name: 'expiry', type: 'uint256' },
-          { name: 'nonce', type: 'uint256' },
-        ],
-      },
-    ],
-    outputs: [],
-    stateMutability: 'nonpayable',
-  },
-] as const;
-
 const areTradeHistoryPropsEqual = (prev: TradeHistoryProps, next: TradeHistoryProps) => {
   return (
     prev.market.base.symbol === next.market.base.symbol &&
@@ -150,7 +89,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
   onAction,
   mode = 'orders',
 }) => {
-  const { address: account, connector } = useAccount();
+  const { address: account, chainId, connector } = useAccount();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
   const [isMounted, setIsMounted] = useState(false);
@@ -250,18 +189,39 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
         nonce: BigInt(row.raw.nonce),
       });
 
-      const cancelData = encodeFunctionData({
-        abi: PEER_DEX_ABI,
-        functionName: getPeerDexCancelFunctionName(contractOrder.kind),
-        args: [contractOrder.order],
-      });
+      let cancelData: `0x${string}`;
+      switch (contractOrder.kind) {
+        case 'token_for_token':
+          cancelData = encodeFunctionData({
+            abi: PEER_DEX_ABI,
+            functionName: 'cancelSignedTokenForTokenOrder',
+            args: [contractOrder.order],
+          });
+          break;
+        case 'native_for_token':
+          cancelData = encodeFunctionData({
+            abi: PEER_DEX_ABI,
+            functionName: 'cancelSignedNativeForTokenOrder',
+            args: [contractOrder.order],
+          });
+          break;
+        case 'token_for_native':
+          cancelData = encodeFunctionData({
+            abi: PEER_DEX_ABI,
+            functionName: 'cancelSignedTokenForNativeOrder',
+            args: [contractOrder.order],
+          });
+          break;
+      }
 
       const txHash = await writeContractAsync({
+        account: getAddress(account),
         address: getAddress(account),
         abi: APP_RUNTIME_ABI,
+        chainId: chainId ?? MOSS_CONFIG.CHAIN_ID,
         functionName: 'executeApp',
         args: [MOSS_CONFIG.CONTRACTS.peerDex, cancelData],
-      });
+      } as any);
       enqueuePeerDexReceiptSync(txHash as `0x${string}`);
 
       const receipt = await publicClient.waitForTransactionReceipt({

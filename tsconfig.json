@@ -9,7 +9,7 @@
     "allowJs": false,
     "skipLibCheck": true,
     "moduleDetection": "force",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "module": "ESNext",
     "resolveJsonModule": true,
     "isolatedModules": true,

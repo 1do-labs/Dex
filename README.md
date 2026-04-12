@@ -103,14 +103,14 @@ This app now follows the same config naming as the current `moss-core` / `moss-s
 
 - single-chain runtime config comes from `NEXT_PUBLIC_SEPOLIA_RPC_URL`, `NEXT_PUBLIC_CHAIN_ID`
 - wallet runtime config comes from `NEXT_PUBLIC_MOSS_7702_IMPLEMENTATION`, `NEXT_PUBLIC_REGISTRY_CONTRACT`
-- PeerDex logic config comes from `NEXT_PUBLIC_PEERDEX_LOGIC` or `NEXT_PUBLIC_PEERSWAP`
+- PeerDex logic config comes from `NEXT_PUBLIC_PEERDEX_LOGIC`
 - server sync can also reuse `SEPOLIA_RPC_URL` directly instead of Alchemy-specific env names
 
 Current Sepolia defaults baked into `mossConfig.ts` are:
 
 - `Moss7702Implementation`: `0xc7E9B9A22E5c1D5Ddf14c080BafA37AEFA88EbaE`
 - `LogicRegistry`: `0xfBCBEA83d7F6668Be4bbBD61fE821f64CF164484`
-- `PeerDex`: `0xa6519E8690EbF1631552b9174b48d2429d24C3aB`
+- `PeerDex`: `0xEdaC7227fA17cB18B15447FdDc439b6d5BcA9cc9`
 - `TestUSDC`: `0x9d4b951592c31dc042efDC4E1F8aE00718b96fe1`
 - `TestUSDT`: `0xdd7468f993c52fcF43Cef80c9a4e042de4920F2d`
 - `TestWETH`: `0x7b79995e5f793A07Bc00c21412e50Ecae098E7f9`
@@ -122,9 +122,9 @@ Frontend/runtime:
 - `NEXT_PUBLIC_MOSS_7702_IMPLEMENTATION`
 - `NEXT_PUBLIC_REGISTRY_CONTRACT`
 - `NEXT_PUBLIC_PEERDEX_LOGIC`
-- `NEXT_PUBLIC_USDC_CONTRACT` or `NEXT_PUBLIC_USDC_ADDRESS`
-- `NEXT_PUBLIC_USDT_CONTRACT` or `NEXT_PUBLIC_USDT_ADDRESS`
-- `NEXT_PUBLIC_WETH_CONTRACT` or `NEXT_PUBLIC_WETH_ADDRESS`
+- `NEXT_PUBLIC_USDC_CONTRACT`
+- `NEXT_PUBLIC_USDT_CONTRACT`
+- `NEXT_PUBLIC_WETH_CONTRACT`
 
 Server/database:
 
@@ -145,6 +145,8 @@ npm install
 npm run dev
 npm run build
 npm run start
+npm run test
+npm run typecheck
 npx prisma migrate deploy
 npx prisma generate
 ```

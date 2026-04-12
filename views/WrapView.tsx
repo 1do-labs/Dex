@@ -49,7 +49,7 @@ const formatBalance = (value?: bigint, decimals = 18) => {
 };
 
 const WrapView: React.FC = () => {
-  const { address: account, isConnected, connector } = useAccount();
+  const { address: account, chainId, isConnected, connector } = useAccount();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
   const [mounted, setMounted] = useState(false);
@@ -161,12 +161,14 @@ const WrapView: React.FC = () => {
     setStatus({ type: 'info', text: mode === 'wrap' ? 'Wrapping ETH...' : 'Unwrapping WETH...' });
     try {
       const txHash = await writeContractAsync({
+        account: normalizedAccount,
         address: wethAddress,
         abi: WETH_ABI,
+        chainId: chainId ?? MOSS_CONFIG.CHAIN_ID,
         functionName: mode === 'wrap' ? 'deposit' : 'withdraw',
         args: mode === 'wrap' ? [] : [parsedAmountWei],
         value: mode === 'wrap' ? parsedAmountWei : undefined,
-      });
+      } as any);
 
       const receipt = await publicClient.waitForTransactionReceipt({
         hash: txHash as `0x${string}`,

@@ -13,9 +13,9 @@ import {
 } from '../runtime';
 import {
   buildPeerDexContractOrder,
-  getPeerDexFillFunctionName,
   getPeerDexOrderKind,
 } from '../lib/peerdexOrder';
+import { PEER_DEX_ABI } from '../lib/peerdexAbi';
 import { compactUiText } from '../uiFeedback';
 import { enqueuePeerDexReceiptSync, syncPeerDexReceipt } from '../receiptSync';
 
@@ -25,70 +25,6 @@ const EXPLORER_BASE =
     : MOSS_CONFIG.CHAIN_ID === 1
       ? 'https://etherscan.io'
       : null;
-
-const PEER_DEX_ABI = [
-  {
-    type: 'function',
-    name: 'fillSignedTokenForTokenOrderAsBuyer',
-    inputs: [
-      {
-        name: 'order',
-        type: 'tuple',
-        components: [
-          { name: 'tokenIn', type: 'address' },
-          { name: 'tokenOut', type: 'address' },
-          { name: 'amountIn', type: 'uint256' },
-          { name: 'amountOut', type: 'uint256' },
-          { name: 'expiry', type: 'uint256' },
-          { name: 'nonce', type: 'uint256' },
-        ],
-      },
-      { name: 'makerSignature', type: 'bytes' },
-    ],
-    outputs: [],
-    stateMutability: 'nonpayable',
-  },
-  {
-    type: 'function',
-    name: 'fillSignedNativeForTokenOrderAsBuyer',
-    inputs: [
-      {
-        name: 'order',
-        type: 'tuple',
-        components: [
-          { name: 'erc20', type: 'address' },
-          { name: 'nativeAmount', type: 'uint256' },
-          { name: 'tokenAmount', type: 'uint256' },
-          { name: 'expiry', type: 'uint256' },
-          { name: 'nonce', type: 'uint256' },
-        ],
-      },
-      { name: 'makerSignature', type: 'bytes' },
-    ],
-    outputs: [],
-    stateMutability: 'nonpayable',
-  },
-  {
-    type: 'function',
-    name: 'fillSignedTokenForNativeOrderAsBuyer',
-    inputs: [
-      {
-        name: 'order',
-        type: 'tuple',
-        components: [
-          { name: 'erc20', type: 'address' },
-          { name: 'nativeAmount', type: 'uint256' },
-          { name: 'tokenAmount', type: 'uint256' },
-          { name: 'expiry', type: 'uint256' },
-          { name: 'nonce', type: 'uint256' },
-        ],
-      },
-      { name: 'makerSignature', type: 'bytes' },
-    ],
-    outputs: [],
-    stateMutability: 'payable',
-  },
-] as const;
 
 interface MatchOrderModalProps {
   isOpen: boolean;
@@ -113,7 +49,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string; txHashes?: `0x${string}`[] } | null>(null);
   
-  const { address: account, connector } = useAccount();
+  const { address: account, chainId, connector } = useAccount();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
 
@@ -223,21 +159,42 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
         }
 
         const contractOrder = buildPeerDexContractOrder(normalizedOrder);
-        const fillData = encodeFunctionData({
-          abi: PEER_DEX_ABI,
-          functionName: getPeerDexFillFunctionName(contractOrder.kind),
-          args: [contractOrder.order, signature as `0x${string}`],
-        });
+        let fillData: `0x${string}`;
+        switch (contractOrder.kind) {
+          case 'token_for_token':
+            fillData = encodeFunctionData({
+              abi: PEER_DEX_ABI,
+              functionName: 'fillSignedTokenForTokenOrderAsBuyer',
+              args: [contractOrder.order, signature as `0x${string}`],
+            });
+            break;
+          case 'native_for_token':
+            fillData = encodeFunctionData({
+              abi: PEER_DEX_ABI,
+              functionName: 'fillSignedNativeForTokenOrderAsBuyer',
+              args: [contractOrder.order, signature as `0x${string}`],
+            });
+            break;
+          case 'token_for_native':
+            fillData = encodeFunctionData({
+              abi: PEER_DEX_ABI,
+              functionName: 'fillSignedTokenForNativeOrderAsBuyer',
+              args: [contractOrder.order, signature as `0x${string}`],
+            });
+            break;
+        }
 
         let tx: `0x${string}`;
         if (kind === 'token_for_native') {
           tx = (await writeContractAsync({
+            account: buyerWallet,
             address: getAddress(order.maker),
             abi: APP_RUNTIME_ABI,
+            chainId: chainId ?? MOSS_CONFIG.CHAIN_ID,
             functionName: 'executeApp',
             args: [MOSS_CONFIG.CONTRACTS.peerDex, fillData],
             value: normalizedOrder.amountOut,
-          })) as `0x${string}`;
+          } as any)) as `0x${string}`;
         } else {
           const executeAppCalldata = encodeFunctionData({
             abi: APP_RUNTIME_ABI,
@@ -245,11 +202,13 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
             args: [MOSS_CONFIG.CONTRACTS.peerDex, fillData],
           });
           tx = (await writeContractAsync({
+            account: buyerWallet,
             address: buyerWallet,
             abi: MOSS_ACCOUNT_EXECUTE_ABI,
+            chainId: chainId ?? MOSS_CONFIG.CHAIN_ID,
             functionName: 'executeWithTokenPull',
             args: [getAddress(order.maker), 0n, executeAppCalldata, normalizedOrder.tokenOut, expectedOut],
-          })) as `0x${string}`;
+          } as any)) as `0x${string}`;
         }
         enqueuePeerDexReceiptSync(tx as `0x${string}`);
         txHashes.push(tx as `0x${string}`);
