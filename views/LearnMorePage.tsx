@@ -1,6 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
 import Card from '../components/Card';
+import { TOKENS } from '../constants';
+import { buildTradeHref } from '../lib/marketRoute';
 
 const steps = [
   {
@@ -73,7 +75,7 @@ const LearnMorePage: React.FC = () => {
             This page matches the current app and contract flow: use your own wallet, activate it with Moss 7702, sign intents off-chain, and settle them on-chain only when matched.
           </p>
           <div className="flex flex-col sm:flex-row gap-4">
-            <Link href="/trade/ETH-USDC" className={entryLinkClass}>
+            <Link href={buildTradeHref(TOKENS.find((token) => token.symbol === 'ETH') || TOKENS[0], TOKENS.find((token) => token.symbol === 'USDC') || TOKENS[1])} className={entryLinkClass}>
               START WITH ETH/USDC
             </Link>
             <a

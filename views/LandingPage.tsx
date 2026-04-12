@@ -1,12 +1,62 @@
-import React from 'react';
+'use client';
+
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import Card from '../components/Card';
-import { POPULAR_PAIRS } from '../constants';
+import TokenIcon from '../components/TokenIcon';
+import { ALL_MARKET_PAIRS, POPULAR_PAIRS, TOKENS, type MarketPair } from '../constants';
+import { buildTradeHref, resolveTokenRef } from '../lib/marketRoute';
 
 const primaryLinkClass = 'relative font-black rounded-2xl transition-all active:translate-y-1 active:border-b-0 focus:outline-none flex items-center justify-center gap-2 text-xl md:text-2xl px-8 md:px-12 py-4 md:py-6 bg-peer-cyan border-b-4 border-cyan-700 text-indigo-900 hover:bg-cyan-400';
 const secondaryLinkClass = 'relative font-black rounded-2xl transition-all active:translate-y-1 active:border-b-0 focus:outline-none flex items-center justify-center gap-2 text-xl md:text-2xl px-8 md:px-12 py-4 md:py-6 bg-indigo-800/50 border-b-4 border-indigo-700 text-white hover:bg-indigo-700/80';
 
+
+const normalizeSearchTokens = (query: string) =>
+  query
+    .trim()
+    .toUpperCase()
+    .split(/[\s,/:-]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+const matchesAsset = (pair: MarketPair, query: string) => {
+  const normalized = query.trim().toUpperCase();
+  if (!normalized) return true;
+  const pairTokens = [pair.base, pair.quote]
+    .map((symbol) => TOKENS.find((token) => token.symbol === symbol))
+    .filter(Boolean);
+  return pairTokens.some((token) => {
+    const symbol = token!.symbol.toUpperCase();
+    const name = token!.name.toUpperCase();
+    const address = token!.address?.toUpperCase() || '';
+    return symbol.includes(normalized) || name.includes(normalized) || address.includes(normalized);
+  });
+};
+
+const filterMarketPairs = (query: string) => {
+  const normalized = query.trim();
+  if (!normalized) return ALL_MARKET_PAIRS;
+  const tokens = normalizeSearchTokens(normalized);
+  if (tokens.length >= 2) {
+    const resolvedTokens = tokens.slice(0, 2).map((token) => resolveTokenRef(token));
+    if (resolvedTokens.every(Boolean)) {
+      const wanted = resolvedTokens.map((token) => token!.symbol);
+      return ALL_MARKET_PAIRS.filter((pair) => wanted.every((token) => [pair.base, pair.quote].includes(token)));
+    }
+    return ALL_MARKET_PAIRS.filter((pair) => {
+      const symbols = [pair.base, pair.quote];
+      return tokens.slice(0, 2).every((token) => symbols.includes(token));
+    });
+  }
+  return ALL_MARKET_PAIRS.filter((pair) => matchesAsset(pair, normalized));
+};
+
 const LandingPage: React.FC = () => {
+  const [marketQuery, setMarketQuery] = useState('');
+
+  const filteredPairs = useMemo(() => filterMarketPairs(marketQuery), [marketQuery]);
+  const featuredPairs = marketQuery.trim() ? filteredPairs.slice(0, 6) : POPULAR_PAIRS.slice(0, 4);
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 md:pt-24 space-y-16 md:space-y-24">
       
@@ -24,7 +74,7 @@ const LandingPage: React.FC = () => {
             PeerDex is an intent-based exchange: makers sign EIP-712 intents off-chain with zero gas, and buyers settle them on-chain through their own 7702-activated wallet.
           </p>
           <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
-            <Link href="/trade/WETH-USDC" className={`w-full sm:w-auto ${primaryLinkClass}`}>
+            <Link href={buildTradeHref(TOKENS.find((token) => token.symbol === 'WETH') || TOKENS[0], TOKENS.find((token) => token.symbol === 'USDC') || TOKENS[1])} className={`w-full sm:w-auto ${primaryLinkClass}`}>
               LAUNCH APP 🚀
             </Link>
             <Link href="/user-guide" className={`w-full sm:w-auto ${secondaryLinkClass}`}>
@@ -63,6 +113,75 @@ const LandingPage: React.FC = () => {
         </div>
       </section>
 
+      {/* MARKET FINDER */}
+      <section className="space-y-6 md:space-y-8">
+        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between px-2 sm:px-0">
+          <div className="space-y-1 md:space-y-2">
+            <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tight">Market Finder</h2>
+            <p className="text-indigo-400 font-bold text-xs md:text-sm">Search one asset for all related pairs, or enter two assets like ETH USDC</p>
+          </div>
+          <div className="w-full md:w-[420px]">
+            <div className="flex items-center gap-3 rounded-3xl border-4 border-indigo-800 bg-indigo-900/40 px-4 py-3 shadow-xl">
+              <span className="text-indigo-400 text-lg">⌕</span>
+              <input
+                value={marketQuery}
+                onChange={(event) => setMarketQuery(event.target.value)}
+                placeholder="Search ETH-USDC or ETH"
+                className="w-full bg-transparent text-sm md:text-base font-black text-white placeholder:text-indigo-500 focus:outline-none"
+              />
+              {marketQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setMarketQuery('')}
+                  className="rounded-full bg-indigo-800 px-2 py-1 text-[10px] font-black uppercase tracking-widest text-indigo-200 hover:text-white"
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
+          {featuredPairs.length > 0 ? featuredPairs.map((pair) => {
+            const baseToken = TOKENS.find((token) => token.symbol === pair.base);
+            const quoteToken = TOKENS.find((token) => token.symbol === pair.quote);
+            return (
+              <Link
+                key={`${pair.base}-${pair.quote}-finder`}
+                href={buildTradeHref(baseToken || TOKENS[0], quoteToken || TOKENS[1])}
+                className="hover:scale-[1.02] transition-all cursor-pointer group"
+              >
+                <Card className="border-indigo-800 p-4 h-full">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-2">
+                        <div className="flex -space-x-2">
+                          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-peer-bg bg-indigo-900 shadow-lg">
+                            <TokenIcon logo={baseToken?.icon} label={pair.base} address={baseToken?.address} className="w-5 h-5" />
+                          </span>
+                          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-peer-bg bg-indigo-800 shadow-lg">
+                            <TokenIcon logo={quoteToken?.icon} label={pair.quote} address={quoteToken?.address} className="w-5 h-5" />
+                          </span>
+                        </div>
+                        <span className="font-black text-lg md:text-xl">{pair.base}/{pair.quote}</span>
+                      </div>
+                      <p className="text-xs md:text-sm font-bold text-indigo-300">Intent market for {pair.base} against {pair.quote}</p>
+                    </div>
+                    <span className="shrink-0 rounded-xl bg-peer-cyan px-3 py-1 text-[10px] font-black uppercase tracking-widest text-indigo-900">Open</span>
+                  </div>
+                </Card>
+              </Link>
+            );
+          }) : (
+            <div className="sm:col-span-2 lg:col-span-3 rounded-3xl border-4 border-dashed border-indigo-800 bg-indigo-900/20 px-6 py-10 text-center">
+              <div className="text-lg font-black text-white">No matching pairs</div>
+              <p className="mt-2 text-sm font-bold text-indigo-400">Try a single asset like USDC, or a pair like ETH USDT.</p>
+            </div>
+          )}
+        </div>
+      </section>
+
       {/* TRENDING MARKETS */}
       <section className="space-y-6 md:space-y-8">
         <div className="flex justify-between items-end px-2 sm:px-0">
@@ -70,14 +189,14 @@ const LandingPage: React.FC = () => {
             <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tight">Trending Markets</h2>
             <p className="text-indigo-400 font-bold text-xs md:text-sm">Try the intent flow live</p>
           </div>
-          <Link href="/trade/WETH-USDC" className="text-peer-cyan font-black text-sm hover:underline">View All Markets →</Link>
+          <Link href={buildTradeHref(TOKENS.find((token) => token.symbol === 'WETH') || TOKENS[0], TOKENS.find((token) => token.symbol === 'USDC') || TOKENS[1])} className="text-peer-cyan font-black text-sm hover:underline">View All Markets →</Link>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
            {POPULAR_PAIRS.slice(0, 4).map((pair) => (
              <Link 
                key={`${pair.base}-${pair.quote}`} 
-               href={`/trade/${pair.base}-${pair.quote}`}
+               href={buildTradeHref(TOKENS.find((token) => token.symbol === pair.base) || TOKENS[0], TOKENS.find((token) => token.symbol === pair.quote) || TOKENS[1])}
                className="hover:scale-105 transition-all cursor-pointer group"
              >
                <Card className="border-indigo-800 p-4 h-full">

@@ -60,10 +60,35 @@ export const POPULAR_PAIRS = [
   { base: 'USDC', quote: 'USDT' },
 ];
 
+export type MarketPair = {
+  base: string;
+  quote: string;
+};
+
 // Helper to determine Base/Quote priority
 const QUOTE_PRIORITY = ['USDC', 'USDT'];
 
-export const resolvePair = (t1: Token, t2: Token) => {
+const buildMarketPairs = () => {
+  const seen = new Set<string>();
+  const pairs: MarketPair[] = [];
+  for (let i = 0; i < TOKENS.length; i += 1) {
+    for (let j = i + 1; j < TOKENS.length; j += 1) {
+      const resolved = resolvePair(TOKENS[i], TOKENS[j]);
+      const key = `${resolved.base.symbol}-${resolved.quote.symbol}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      pairs.push({
+        base: resolved.base.symbol,
+        quote: resolved.quote.symbol,
+      });
+    }
+  }
+  return pairs;
+};
+
+export const ALL_MARKET_PAIRS = buildMarketPairs();
+
+export function resolvePair(t1: Token, t2: Token) {
   const p1 = QUOTE_PRIORITY.indexOf(t1.symbol);
   const p2 = QUOTE_PRIORITY.indexOf(t2.symbol);
   
@@ -81,7 +106,7 @@ export const resolvePair = (t1: Token, t2: Token) => {
   // If t1 is WETH and t2 is BTC. BTC/WETH or WETH/BTC? Usually WETH/BTC. 
   // Let's just default to logic: 
   return { base: t1, quote: t2, inverted: false };
-};
+}
 
 export const generateMockMarket = (base: Token, quote: Token): Market => {
   // Generate a deterministic pseudo-random price based on symbols

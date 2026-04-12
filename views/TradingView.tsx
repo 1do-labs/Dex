@@ -6,6 +6,7 @@ import TradeInterface from '../components/SwapInterface';
 import OrderBook from '../components/OrderBook';
 import TradeHistory from '../components/TradeHistory';
 import { TOKENS, generateMockMarket } from '../constants';
+import { parseMarketId } from '../lib/marketRoute';
 import { Order } from '../types';
 import Button from '../components/Button';
 import { useMarketOrders } from '../hooks/useMarketOrders';
@@ -35,12 +36,11 @@ interface TradingViewProps {
 const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
   // Parse Market ID
   const { baseToken, quoteToken } = useMemo(() => {
-    const [b, q] = marketId.split('-');
-    const baseSymbol = b || '';
-    const quoteSymbol = q || '';
-    const base = TOKENS.find(t => t.symbol === baseSymbol) || TOKENS[0];
-    const quote = TOKENS.find(t => t.symbol === quoteSymbol) || TOKENS[1];
-    return { baseToken: base, quoteToken: quote };
+    const parsed = parseMarketId(marketId);
+    if (parsed) {
+      return { baseToken: parsed.baseToken, quoteToken: parsed.quoteToken };
+    }
+    return { baseToken: TOKENS[0], quoteToken: TOKENS[1] };
   }, [marketId]);
 
   const [tradeAmount, setTradeAmount] = useState<string>('');
