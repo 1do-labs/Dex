@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAccount, usePublicClient, useWriteContract } from 'wagmi';
 import { encodeFunctionData, formatUnits, getAddress } from 'viem';
 import { Market, Token } from '../types';
@@ -92,7 +92,6 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
   const { address: account, chainId, connector } = useAccount();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
-  const [isMounted, setIsMounted] = useState(false);
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -246,16 +245,15 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
     }
   };
 
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
 
     const fetchHistory = async () => {
-      if (!isMounted || !account || !baseAddr || !quoteAddr) {
+      if (!account || !baseAddr || !quoteAddr) {
         setItems([]);
+        setLoading(false);
+        setError(null);
         return;
       }
       setLoading(true);
@@ -286,7 +284,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
           }
           url.searchParams.set('pairTokenA', getAddress(baseToken.address!));
           url.searchParams.set('pairTokenB', getAddress(quoteToken.address!));
-          url.searchParams.set('limit', '50');
+          url.searchParams.set('limit', '20');
           return url.toString();
         };
 
@@ -485,11 +483,11 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
     return () => {
       controller.abort();
     };
-  }, [account, baseAddr, quoteAddr, baseDecimals, quoteDecimals, refreshTrigger, status, includeExpired, isMounted, mode]);
+  }, [account, baseAddr, quoteAddr, baseDecimals, quoteDecimals, refreshTrigger, status, includeExpired, mode]);
 
-  const rows = useMemo(() => items.slice(0, 20), [items]);
+  const rows = items;
 
-  if (!isMounted || !account) {
+  if (!account) {
     return (
       <div className="p-4 flex flex-col items-center justify-center h-full gap-2 opacity-60">
         <span className="text-indigo-400 font-bold text-sm">Connect wallet to view history</span>

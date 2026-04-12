@@ -181,14 +181,14 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
 
   };
 
-  const calculateBatchTotal = () => {
-    return selectedOrders.reduce((acc, o) => acc + o.total, 0).toFixed(5);
-  };
-
-  const calculateBatchAmount = () => {
-    return selectedOrders.reduce((acc, o) => acc + o.amount, 0).toFixed(5);
-  };
-
+  const selectedBatchTotal = useMemo(
+    () => selectedOrders.reduce((acc, order) => acc + order.total, 0).toFixed(5),
+    [selectedOrders],
+  );
+  const selectedBatchAmount = useMemo(
+    () => selectedOrders.reduce((acc, order) => acc + order.amount, 0).toFixed(5),
+    [selectedOrders],
+  );
   const isBuying = selectedOrders.length > 0 && selectedOrders[0].type === 'ask';
   const actionVariant = isBuying ? 'success' : 'danger'; 
 
@@ -295,7 +295,7 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
                        CONFIRM TRADE
                      </span>
                      <span className="font-mono font-bold text-xs bg-black/20 px-2 py-0.5 rounded text-white/80">
-                        COST {isBuying ? calculateBatchTotal() : calculateBatchAmount()} {isBuying ? activeMarket.quote.symbol : activeMarket.base.symbol}
+                        COST {isBuying ? selectedBatchTotal : selectedBatchAmount} {isBuying ? activeMarket.quote.symbol : activeMarket.base.symbol}
                      </span>
                   </Button>
                 </div>

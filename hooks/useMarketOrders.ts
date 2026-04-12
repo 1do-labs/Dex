@@ -19,6 +19,25 @@ type UseMarketOrdersResult = {
   error: string | null;
 };
 
+const ORDERBOOK_FETCH_LIMIT = 50;
+
+const sameOrderList = (left: Order[], right: Order[]) => {
+  if (left === right) return true;
+  if (left.length != right.length) return false;
+  for (let i = 0; i < left.length; i += 1) {
+    if (
+      left[i].id !== right[i].id ||
+      left[i].price !== right[i].price ||
+      left[i].amount !== right[i].amount ||
+      left[i].total !== right[i].total ||
+      left[i].type !== right[i].type
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
 export function useMarketOrders({
   baseToken,
   quoteToken,
@@ -69,6 +88,7 @@ export function useMarketOrders({
         }
         url.searchParams.set('pairTokenA', getAddress(baseToken.address));
         url.searchParams.set('pairTokenB', getAddress(quoteToken.address));
+        url.searchParams.set('limit', String(ORDERBOOK_FETCH_LIMIT));
 
         const res = await fetch(url.toString(), {
           cache: 'no-store',
@@ -80,7 +100,8 @@ export function useMarketOrders({
         }
         const data = Array.isArray(json?.data) ? json.data : [];
 
-        const parsed: Order[] = [];
+        const nextAsks: Order[] = [];
+        const nextBids: Order[] = [];
         for (const item of data) {
           const amountIn = BigInt(item.amountIn ?? 0);
           const amountOut = BigInt(item.amountOut ?? 0);
@@ -103,7 +124,7 @@ export function useMarketOrders({
             if (!baseAmt || !quoteAmt) {
               continue;
             }
-            parsed.push({
+            nextAsks.push({
               id: item.orderHash || item.id,
               maker: item.maker,
               orderHash: item.orderHash,
@@ -123,7 +144,7 @@ export function useMarketOrders({
             if (!baseAmt || !quoteAmt) {
               continue;
             }
-            parsed.push({
+            nextBids.push({
               id: item.orderHash || item.id,
               maker: item.maker,
               orderHash: item.orderHash,
@@ -137,9 +158,12 @@ export function useMarketOrders({
           }
         }
 
+        nextAsks.sort((a, b) => a.price - b.price);
+        nextBids.sort((a, b) => b.price - a.price);
+
         if (!cancelled) {
-          setAsks(parsed.filter((order) => order.type === 'ask').sort((a, b) => a.price - b.price));
-          setBids(parsed.filter((order) => order.type === 'bid').sort((a, b) => b.price - a.price));
+          setAsks((current) => (sameOrderList(current, nextAsks) ? current : nextAsks));
+          setBids((current) => (sameOrderList(current, nextBids) ? current : nextBids));
         }
       } catch (err: any) {
         if (controller.signal.aborted) {

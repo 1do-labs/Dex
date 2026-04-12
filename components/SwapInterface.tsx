@@ -21,6 +21,31 @@ interface TradeInterfaceProps {
   selectedOrder?: Order | null;
 }
 
+
+const sameSelectedOrder = (left?: Order | null, right?: Order | null) => {
+  if (left === right) return true;
+  if (!left || !right) return !left && !right;
+  return (
+    left.id === right.id &&
+    left.type === right.type &&
+    left.amount === right.amount &&
+    left.total === right.total &&
+    left.price === right.price
+  );
+};
+
+const sameToken = (left: Token, right: Token) => {
+  return (
+    left.symbol === right.symbol &&
+    left.name === right.name &&
+    left.address === right.address &&
+    left.decimals === right.decimals &&
+    left.color === right.color &&
+    left.textColor === right.textColor &&
+    left.icon === right.icon
+  );
+};
+
 const TradeInterface: React.FC<TradeInterfaceProps> = ({ 
   payToken, 
   receiveToken, 
@@ -85,11 +110,9 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   const computeQuotePerBase = (amountIn: number, amountOut: number, tokenIn: Token, tokenOut: Token) => {
     if (!amountIn || !amountOut) return 0;
     const isInBase = tokenIn.symbol === market.base.symbol;
-    const isInQuote = tokenIn.symbol === market.quote.symbol;
     const isOutBase = tokenOut.symbol === market.base.symbol;
-    const isOutQuote = tokenOut.symbol === market.quote.symbol;
-    if (isInBase && isOutQuote) return amountOut / amountIn;
-    if (isInQuote && isOutBase) return amountIn / amountOut;
+    if (isInBase) return amountOut / amountIn;
+    if (isOutBase) return amountIn / amountOut;
     return amountOut / amountIn;
   };
 
@@ -899,4 +922,13 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   );
 };
 
-export default TradeInterface;
+export default React.memo(TradeInterface, (prev, next) => {
+  return (
+    sameToken(prev.payToken, next.payToken) &&
+    sameToken(prev.receiveToken, next.receiveToken) &&
+    prev.market.base.symbol === next.market.base.symbol &&
+    prev.market.quote.symbol === next.market.quote.symbol &&
+    prev.externalAmount === next.externalAmount &&
+    sameSelectedOrder(prev.selectedOrder, next.selectedOrder)
+  );
+});
