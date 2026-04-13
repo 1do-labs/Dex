@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/server/prisma';
+import { getPrismaSchemaMismatchMessage } from '@/server/prisma-error';
 import {
   applyDirectionalFilters,
   buildPairFilters,
@@ -132,8 +133,9 @@ export async function GET(req: NextRequest) {
     );
   } catch (error: any) {
     console.error('[api/trades] GET error', error);
+    const message = getPrismaSchemaMismatchMessage(error) || error?.message || 'Server error';
     return NextResponse.json(
-      { error: error?.message || 'Server error' },
+      { error: message },
       { status: 500, headers: corsHeaders },
     );
   }

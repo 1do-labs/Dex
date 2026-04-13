@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { decodeEventLog, isAddress, parseAbiItem } from 'viem';
 import { prisma } from '@/server/prisma';
+import { getPrismaSchemaMismatchMessage } from '@/server/prisma-error';
 import { MOSS_CONFIG } from '@/mossConfig';
 import {
   applyOrderCancellation,
@@ -224,6 +225,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (error: any) {
     console.error('[api/peerdex/webhook] error', error);
-    return NextResponse.json({ error: error?.message || 'Server error' }, { status: 500 });
+    const message = getPrismaSchemaMismatchMessage(error) || error?.message || 'Server error';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

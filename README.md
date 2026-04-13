@@ -151,6 +151,11 @@ npx prisma migrate deploy
 npx prisma generate
 ```
 
+Deployment note:
+
+- When Prisma schema changes, the target database must run `npx prisma migrate deploy` before serving the new app build.
+- This repo now runs `prisma generate` on `postinstall` and before `npm run build` so deployed builds do not keep a stale Prisma Client.
+
 ## Maintenance Scripts
 
 - `scripts/backfill-peerdex-logic.js`

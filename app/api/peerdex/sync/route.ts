@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { decodeEventLog, isAddress, parseAbiItem } from 'viem';
 import { prisma } from '@/server/prisma';
+import { getPrismaSchemaMismatchMessage } from '@/server/prisma-error';
 import { getChainClient } from '@/server/chain';
 import { MOSS_CONFIG } from '@/mossConfig';
 import {
@@ -193,7 +194,8 @@ export async function POST(req: NextRequest) {
     });
   } catch (error: any) {
     console.error('[api/peerdex/sync] POST error', error);
-    return NextResponse.json({ error: error?.message || 'Server error' }, { status: 500 });
+    const message = getPrismaSchemaMismatchMessage(error) || error?.message || 'Server error';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
@@ -344,6 +346,7 @@ export async function GET(req: NextRequest) {
     });
   } catch (error: any) {
     console.error('[api/peerdex/sync] GET error', error);
-    return NextResponse.json({ error: error?.message || 'Server error' }, { status: 500 });
+    const message = getPrismaSchemaMismatchMessage(error) || error?.message || 'Server error';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

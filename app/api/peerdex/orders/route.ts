@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import { getAddress, isAddress, recoverTypedDataAddress } from 'viem';
 import { prisma } from '@/server/prisma';
+import { getPrismaSchemaMismatchMessage } from '@/server/prisma-error';
 import { MOSS_CONFIG } from '@/mossConfig';
 import { buildPeerDexTypedData, getPeerDexOrderKind, hashPeerDexOrder } from '@/lib/peerdexOrder';
 import {
@@ -244,7 +245,7 @@ export async function POST(req: NextRequest) {
     );
   } catch (error: any) {
     console.error('[api/orders] POST error', error);
-    const message = error?.message || 'Server error';
+    const message = getPrismaSchemaMismatchMessage(error) || error?.message || 'Server error';
     const status = message === 'Order already closed' ? 409 : 500;
     return NextResponse.json({ error: message }, { status, headers: corsHeaders });
   }
@@ -414,8 +415,9 @@ export async function GET(req: NextRequest) {
     );
   } catch (error: any) {
     console.error('[api/orders] GET error', error);
+    const message = getPrismaSchemaMismatchMessage(error) || error?.message || 'Server error';
     return NextResponse.json(
-      { error: error?.message || 'Server error' },
+      { error: message },
       { status: 500, headers: corsHeaders },
     );
   }
