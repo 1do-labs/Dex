@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/server/prisma';
 import {
   applyDirectionalFilters,
   buildPairFilters,
   mapTradeToApi,
   normalizeAddress,
-  normalizeHex,
 } from '@/server/peerdex-order-store';
 
 export const runtime = 'nodejs';
@@ -72,40 +72,61 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid query parameter' }, { status: 400, headers: corsHeaders });
     }
 
-    const filters: Record<string, unknown> = {};
+    const orderClauses: Prisma.OrderWhereInput[] = [{ status: 'filled' }];
     if (chainId !== null) {
-      filters.chainId = chainId;
+      orderClauses.push({ chainId });
     }
     if (maker) {
-      filters.maker = maker;
-    }
-    if (filler) {
-      filters.filler = filler;
-    }
-    if (participant) {
-      filters.OR = [{ maker: participant }, { filler: participant }];
+      orderClauses.push({ maker });
     }
     if (logic) {
-      filters.logic = logic;
+      orderClauses.push({ logic });
     }
     if (pairTokenA && pairTokenB) {
-      Object.assign(filters, buildPairFilters(pairTokenA, pairTokenB));
+      orderClauses.push(buildPairFilters(pairTokenA, pairTokenB) as Prisma.OrderWhereInput);
     } else {
-      applyDirectionalFilters(filters, tokenIn, tokenOut);
+      const directionalFilters: Record<string, unknown> = {};
+      applyDirectionalFilters(directionalFilters, tokenIn, tokenOut);
+      if (Object.keys(directionalFilters).length > 0) {
+        orderClauses.push(directionalFilters as Prisma.OrderWhereInput);
+      }
+    }
+
+    const tradeClauses: Prisma.TradeWhereInput[] = [
+      {
+        order: {
+          is:
+            orderClauses.length === 1
+              ? orderClauses[0]
+              : { AND: orderClauses },
+        },
+      },
+    ];
+    if (filler) {
+      tradeClauses.push({ filler });
+    }
+    if (participant) {
+      tradeClauses.push({
+        OR: [
+          { filler: participant },
+          { order: { is: { maker: participant } } },
+        ],
+      });
     }
 
     const trades = await prisma.trade.findMany({
-      where: filters,
-      orderBy: [{ createdAt: 'desc' }, { orderHash: 'desc' }],
+      where: tradeClauses.length === 1 ? tradeClauses[0] : { AND: tradeClauses },
+      include: { order: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
       skip: cursor ? 1 : 0,
-      cursor: cursor ? { orderHash: normalizeHex(cursor) } : undefined,
+      cursor: cursor ? { id: cursor } : undefined,
     });
 
     return NextResponse.json(
       {
         data: trades.map(mapTradeToApi),
-        nextCursor: trades.length === limit ? trades[trades.length - 1].orderHash : null,
+        nextCursor: trades.length === limit ? trades[trades.length - 1].id : null,
       },
       { headers: corsHeaders },
     );

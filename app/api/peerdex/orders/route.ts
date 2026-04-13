@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import { getAddress, isAddress, recoverTypedDataAddress } from 'viem';
 import { prisma } from '@/server/prisma';
 import { MOSS_CONFIG } from '@/mossConfig';
@@ -11,6 +12,8 @@ import {
   mapTradeToApi,
   normalizeAddress,
   normalizeHex,
+  orderHashToHex,
+  orderHashToBytes,
   upsertOpenOrder,
 } from '@/server/peerdex-order-store';
 
@@ -61,42 +64,66 @@ const getRequiredLogic = (bodyLogic?: unknown) => {
 };
 
 async function fetchOpenOrders(
-  filters: Record<string, unknown>,
+  filters: Prisma.OrderWhereInput | undefined,
   limit: number,
   cursor?: string,
 ) {
-  return prisma.openOrder.findMany({
+  return prisma.order.findMany({
     where: filters,
     orderBy: [{ createdAt: 'desc' }, { orderHash: 'desc' }],
     take: limit,
     skip: cursor ? 1 : 0,
-    cursor: cursor ? { orderHash: normalizeHex(cursor) } : undefined,
+    cursor: cursor ? { orderHash: orderHashToBytes(cursor) } : undefined,
   });
 }
 
-async function fetchTrades(filters: Record<string, unknown>, limit: number, cursor?: string) {
+async function fetchTrades(
+  orderFilters: Prisma.OrderWhereInput | undefined,
+  limit: number,
+  cursor?: string,
+) {
+  const where: Prisma.TradeWhereInput | undefined = orderFilters
+    ? { order: { is: orderFilters } }
+    : undefined;
+
   return prisma.trade.findMany({
-    where: filters,
-    orderBy: [{ createdAt: 'desc' }, { orderHash: 'desc' }],
+    where,
+    include: { order: true },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: limit,
     skip: cursor ? 1 : 0,
-    cursor: cursor ? { orderHash: normalizeHex(cursor) } : undefined,
+    cursor: cursor ? { id: cursor } : undefined,
   });
 }
 
 async function fetchCancellations(
-  filters: Record<string, unknown>,
+  orderFilters: Prisma.OrderWhereInput | undefined,
   limit: number,
   cursor?: string,
 ) {
+  const where: Prisma.CancellationWhereInput | undefined = orderFilters
+    ? { order: { is: orderFilters } }
+    : undefined;
+
   return prisma.cancellation.findMany({
-    where: filters,
-    orderBy: [{ createdAt: 'desc' }, { orderHash: 'desc' }],
+    where,
+    include: { order: true },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: limit,
     skip: cursor ? 1 : 0,
-    cursor: cursor ? { orderHash: normalizeHex(cursor) } : undefined,
+    cursor: cursor ? { id: cursor } : undefined,
   });
 }
+
+const buildWhere = <T,>(clauses: T[]): T | undefined => {
+  if (!clauses.length) {
+    return undefined;
+  }
+  if (clauses.length === 1) {
+    return clauses[0];
+  }
+  return { AND: clauses } as T;
+};
 
 export async function OPTIONS() {
   return NextResponse.json({ ok: true }, { status: 200, headers: corsHeaders });
@@ -265,71 +292,109 @@ export async function GET(req: NextRequest) {
     }
 
     const nowSec = BigInt(Math.floor(Date.now() / 1000));
-    const sharedFilters: Record<string, unknown> = {};
+    const sharedClauses: Prisma.OrderWhereInput[] = [];
     if (chainId !== null) {
-      sharedFilters.chainId = chainId;
+      sharedClauses.push({ chainId });
     }
     if (maker) {
-      sharedFilters.maker = maker;
+      sharedClauses.push({ maker });
     }
     if (logic) {
-      sharedFilters.logic = logic;
+      sharedClauses.push({ logic });
     }
     if (pairTokenA && pairTokenB) {
-      Object.assign(sharedFilters, buildPairFilters(pairTokenA, pairTokenB));
+      sharedClauses.push(buildPairFilters(pairTokenA, pairTokenB) as Prisma.OrderWhereInput);
     } else {
-      applyDirectionalFilters(sharedFilters, tokenIn, tokenOut);
+      const directionalFilters: Record<string, unknown> = {};
+      applyDirectionalFilters(directionalFilters, tokenIn, tokenOut);
+      if (Object.keys(directionalFilters).length > 0) {
+        sharedClauses.push(directionalFilters as Prisma.OrderWhereInput);
+      }
     }
 
     if (statusRaw === 'open' || statusRaw === 'expired') {
-      const openFilters: Record<string, unknown> = { ...sharedFilters };
+      const openClauses = [...sharedClauses];
       if (statusRaw === 'expired') {
-        openFilters.expiry = { gt: 0n, lte: nowSec };
-      } else if (!includeExpired) {
-        openFilters.OR = [{ expiry: 0n }, { expiry: { gt: nowSec } }];
+        openClauses.push({
+          status: { in: ['open', 'expired'] },
+        } as Prisma.OrderWhereInput);
+        openClauses.push({ expiry: { gt: 0n, lte: nowSec } });
+      } else {
+        openClauses.push({
+          status: includeExpired ? { in: ['open', 'expired'] } : 'open',
+        } as Prisma.OrderWhereInput);
+        if (!includeExpired) {
+          openClauses.push({
+            OR: [{ expiry: 0n }, { expiry: { gt: nowSec } }],
+          });
+        }
       }
 
-      const records = await fetchOpenOrders(openFilters, limit, cursor);
+      const records = await fetchOpenOrders(buildWhere<Prisma.OrderWhereInput>(openClauses), limit, cursor);
       return NextResponse.json(
         {
           data: records.map((record) => mapOpenOrderToApi(record, nowSec)),
-          nextCursor: records.length === limit ? records[records.length - 1].orderHash : null,
+          nextCursor: records.length === limit ? orderHashToHex(records[records.length - 1].orderHash) : null,
         },
         { headers: corsHeaders },
       );
     }
 
     if (statusRaw === 'filled') {
-      const records = await fetchTrades(sharedFilters, limit, cursor);
+      const records = await fetchTrades(
+        buildWhere<Prisma.OrderWhereInput>([
+          ...sharedClauses,
+          { status: 'filled' },
+        ]),
+        limit,
+        cursor,
+      );
       return NextResponse.json(
         {
           data: records.map(mapTradeToApi),
-          nextCursor: records.length === limit ? records[records.length - 1].orderHash : null,
+          nextCursor: records.length === limit ? records[records.length - 1].id : null,
         },
         { headers: corsHeaders },
       );
     }
 
     if (statusRaw === 'cancelled') {
-      const records = await fetchCancellations(sharedFilters, limit, cursor);
+      const records = await fetchCancellations(
+        buildWhere<Prisma.OrderWhereInput>([
+          ...sharedClauses,
+          { status: 'cancelled' },
+        ]),
+        limit,
+        cursor,
+      );
       return NextResponse.json(
         {
           data: records.map(mapCancellationToApi),
-          nextCursor: records.length === limit ? records[records.length - 1].orderHash : null,
+          nextCursor: records.length === limit ? records[records.length - 1].id : null,
         },
         { headers: corsHeaders },
       );
     }
 
-    const openFilters: Record<string, unknown> = { ...sharedFilters };
+    const openClauses = [
+      ...sharedClauses,
+      {
+        status: includeExpired ? { in: ['open', 'expired'] } : 'open',
+      } as Prisma.OrderWhereInput,
+    ];
     if (!includeExpired) {
-      openFilters.OR = [{ expiry: 0n }, { expiry: { gt: nowSec } }];
+      openClauses.push({
+        OR: [{ expiry: 0n }, { expiry: { gt: nowSec } }],
+      });
     }
 
     const [openOrders, trades, cancellations] = await Promise.all([
-      fetchOpenOrders(openFilters, limit),
-      fetchTrades(sharedFilters, limit),
-      fetchCancellations(sharedFilters, limit),
+      fetchOpenOrders(buildWhere<Prisma.OrderWhereInput>(openClauses), limit),
+      fetchTrades(buildWhere<Prisma.OrderWhereInput>([...sharedClauses, { status: 'filled' }]), limit),
+      fetchCancellations(
+        buildWhere<Prisma.OrderWhereInput>([...sharedClauses, { status: 'cancelled' }]),
+        limit,
+      ),
     ]);
 
     const merged = [

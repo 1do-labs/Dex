@@ -92,6 +92,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
   const { address: account, chainId, connector } = useAccount();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
+  const [isHydrated, setIsHydrated] = useState(false);
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -138,6 +139,10 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
   const refreshItems = () => {
     setItems((prev) => [...prev]);
   };
+
+  useEffect(() => {
+    setIsHydrated(true);
+  }, []);
 
   const handleCancel = async (row: HistoryItem) => {
     if (!account) return;
@@ -486,6 +491,14 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
   }, [account, baseAddr, quoteAddr, baseDecimals, quoteDecimals, refreshTrigger, status, includeExpired, mode]);
 
   const rows = items;
+
+  if (!isHydrated) {
+    return (
+      <div className="p-4 flex flex-col items-center justify-center h-full gap-2 opacity-60">
+        <span className="text-indigo-400 font-bold text-sm">Loading history</span>
+      </div>
+    );
+  }
 
   if (!account) {
     return (

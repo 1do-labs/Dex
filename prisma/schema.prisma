@@ -1,6 +1,3 @@
-// PeerDex off-chain order storage tuned for hot-path reads:
-// open orders live in one table, terminal states live in their own tables.
-
 datasource db {
   provider  = "postgresql"
   url       = env("DATABASE_URL")
@@ -11,75 +8,72 @@ generator client {
   provider = "prisma-client-js"
 }
 
-model OpenOrder {
-  orderHash String @id @db.VarChar(66)
-  maker     String @db.VarChar(42)
-  chainId   Int
-  logic     String @db.VarChar(42)
-  pairToken0 String @db.VarChar(42)
-  pairToken1 String @db.VarChar(42)
-  tokenIn   String @db.VarChar(42)
-  tokenOut  String @db.VarChar(42)
-  amountIn  BigInt
-  amountOut BigInt
-  expiry    BigInt
-  nonce     String @db.VarChar(78)
-  signature String @db.VarChar(132)
-  createdAt DateTime @default(now())
+model Order {
+  id           String   @id @default(uuid())
+  maker        String
+  chainId      Int
+  logic        String?
+  tokenIn      String
+  tokenOut     String
+  amountIn     BigInt
+  amountOut    BigInt
+  expiry       BigInt
+  nonce        String
+  orderHash    Bytes    @unique
+  signature    Json
+  publisher    String?
+  publisherSig Json?
+  status       OrderStatus @default(open)
+  meta         Json?
+  lastSeen     DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  @@index([chainId, logic, pairToken0, pairToken1, createdAt])
-  @@index([maker, chainId, logic, createdAt])
-  @@index([expiry])
+  trades        Trade[]
+  cancellations Cancellation[]
+
+  @@unique([maker, nonce])
+  @@index([status, chainId, logic, tokenIn, tokenOut, expiry, createdAt])
 }
 
 model Trade {
-  orderHash String @id @db.VarChar(66)
-  maker     String @db.VarChar(42)
-  filler    String @db.VarChar(42)
-  chainId   Int
-  logic     String @db.VarChar(42)
-  pairToken0 String @db.VarChar(42)
-  pairToken1 String @db.VarChar(42)
-  tokenIn   String @db.VarChar(42)
-  tokenOut  String @db.VarChar(42)
-  amountIn  BigInt
-  amountOut BigInt
-  expiry    BigInt
-  nonce     String @db.VarChar(78)
-  txHash    String? @db.VarChar(66)
+  id        String   @id @default(uuid())
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId   String
+  filler    String
+  fillIn    BigInt
+  fillOut   BigInt
+  txHash    String?
   createdAt DateTime @default(now())
 
-  @@index([chainId, logic, pairToken0, pairToken1, createdAt])
-  @@index([maker, chainId, logic, createdAt])
-  @@index([filler, chainId, logic, createdAt])
+  @@index([orderId, createdAt])
 }
 
 model Cancellation {
-  orderHash String @id @db.VarChar(66)
-  maker     String @db.VarChar(42)
-  chainId   Int
-  logic     String @db.VarChar(42)
-  pairToken0 String @db.VarChar(42)
-  pairToken1 String @db.VarChar(42)
-  tokenIn   String @db.VarChar(42)
-  tokenOut  String @db.VarChar(42)
-  amountIn  BigInt
-  amountOut BigInt
-  expiry    BigInt
-  nonce     String @db.VarChar(78)
+  id        String   @id @default(uuid())
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId   String
+  canceller String
+  reason    String?
   createdAt DateTime @default(now())
 
-  @@index([chainId, logic, pairToken0, pairToken1, createdAt])
-  @@index([maker, chainId, logic, createdAt])
+  @@index([orderId, createdAt])
 }
 
 model SyncState {
   id        String   @id
   chainId   Int
-  logic     String?  @db.VarChar(42)
+  logic     String?
   lastBlock BigInt
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([chainId, logic])
+}
+
+enum OrderStatus {
+  open
+  filled
+  cancelled
+  expired
 }
