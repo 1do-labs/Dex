@@ -16,7 +16,7 @@
     "@rainbow-me/rainbowkit": "^2.2.8",
     "@react-native-async-storage/async-storage": "^1.23.1",
     "@tanstack/react-query": "^5.85.6",
-    "next": "^15.5.4",
+    "next": "^15.5.9",
     "pino-pretty": "^11.3.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

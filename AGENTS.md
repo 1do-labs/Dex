@@ -15,7 +15,7 @@
 - 采用函数式组件 + hooks；状态尽量就近放在页面/视图组件内（如 `views/TradingView.tsx`）。
 - 所有数据结构在 `types.ts` 复用/扩展；组件文件 PascalCase，变量/函数 camelCase。
 - Keep 2-space indentation, existing semicolon style, and reuse the current utility class patterns for consistent visuals.
-- 当前设计默认对齐 Moss 7702 账户模型，不要再引入旧 factory / SCW / predicted wallet 语义。
+- 当前设计默认对齐 1do 7702 账户模型，不要再引入旧 factory / SCW / predicted wallet 语义。
 - 当前订单模型是 full-fill-only：支持 `token/token`、`native/token`、`token/native` 三类 intent；`maker` 在签名域的 `verifyingContract` 上，不在订单 struct 内。
 
 ## Testing Guidelines
@@ -33,5 +33,5 @@
 - PR 需包含变更摘要、截图/录屏（UI 变动）、复现或验证步骤，标注新增的环境变量或配置。
 
 ## Security & Configuration Notes
-- 环境变量采用 moss-core 同名 `NEXT_PUBLIC_*`；敏感信息（如私钥）禁止提交。链下签名/链上交互需处理异常并避免日志暴露敏感数据。
+- 环境变量采用 1do-core 同名 `NEXT_PUBLIC_*`；敏感信息（如私钥）禁止提交。链下签名/链上交互需处理异常并避免日志暴露敏感数据。
 - Alchemy 免费档 `eth_getLogs` 有 block range 与吞吐限制；同步逻辑依赖 `ALCHEMY_LOGS_MAX_BLOCKS` 分块拉取。

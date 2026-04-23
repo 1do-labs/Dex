@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { formatUnits, getAddress } from 'viem';
-import { MOSS_CONFIG } from '../mossConfig';
+import { RUNTIME_CONFIG } from '../runtimeConfig';
 import { normalizeUiError } from '../uiFeedback';
 import type { Order, Token } from '../types';
 
@@ -73,18 +73,18 @@ export function useMarketOrders({
 
       try {
         const baseUrl = new URL(
-          MOSS_CONFIG.OFFCHAIN_API,
+          RUNTIME_CONFIG.OFFCHAIN_API,
           typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
         );
 
         const url = new URL(baseUrl.toString());
         url.searchParams.set('status', 'open');
-        url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
+        url.searchParams.set('chainId', String(RUNTIME_CONFIG.CHAIN_ID));
         if (
-          MOSS_CONFIG.CONTRACTS.peerDex &&
-          MOSS_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000'
+          RUNTIME_CONFIG.CONTRACTS.peerDex &&
+          RUNTIME_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000'
         ) {
-          url.searchParams.set('logic', MOSS_CONFIG.CONTRACTS.peerDex);
+          url.searchParams.set('logic', RUNTIME_CONFIG.CONTRACTS.peerDex);
         }
         url.searchParams.set('pairTokenA', getAddress(baseToken.address));
         url.searchParams.set('pairTokenB', getAddress(quoteToken.address));

@@ -5,15 +5,15 @@ import { useAccount, usePublicClient, useWriteContract } from 'wagmi';
 import { formatUnits, getAddress, parseUnits } from 'viem';
 import Button from '../components/Button';
 import Card from '../components/Card';
-import { MOSS_CONFIG } from '../mossConfig';
+import { RUNTIME_CONFIG } from '../runtimeConfig';
 import { compactUiText } from '../uiFeedback';
 import { useWalletBalance } from '../hooks/useWalletBalance';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const EXPLORER_BASE =
-  MOSS_CONFIG.CHAIN_ID === 11155111
+  RUNTIME_CONFIG.CHAIN_ID === 11155111
     ? 'https://sepolia.etherscan.io'
-    : MOSS_CONFIG.CHAIN_ID === 1
+    : RUNTIME_CONFIG.CHAIN_ID === 1
       ? 'https://etherscan.io'
       : null;
 
@@ -58,7 +58,7 @@ const WrapView: React.FC = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [status, setStatus] = useState<{ type: 'success' | 'error' | 'info'; text: string; txHash?: `0x${string}` } | null>(null);
 
-  const wethAddress = MOSS_CONFIG.CONTRACTS.weth;
+  const wethAddress = RUNTIME_CONFIG.CONTRACTS.weth;
   const hasWeth = Boolean(wethAddress && wethAddress !== ZERO_ADDRESS);
   const normalizedAccount = account ? getAddress(account) : undefined;
 
@@ -164,7 +164,7 @@ const WrapView: React.FC = () => {
         account: normalizedAccount,
         address: wethAddress,
         abi: WETH_ABI,
-        chainId: chainId ?? MOSS_CONFIG.CHAIN_ID,
+        chainId: chainId ?? RUNTIME_CONFIG.CHAIN_ID,
         functionName: mode === 'wrap' ? 'deposit' : 'withdraw',
         args: mode === 'wrap' ? [] : [parsedAmountWei],
         value: mode === 'wrap' ? parsedAmountWei : undefined,
@@ -282,7 +282,7 @@ const WrapView: React.FC = () => {
           <div className="mt-6 flex flex-col gap-3">
             {isConnectedReady && balanceLabel !== '--' ? (
               <div className="text-[11px] text-indigo-400 font-bold">
-                Wrapping uses your Moss wallet balance. Make sure your wallet has ETH.
+                Wrapping uses your 1do wallet balance. Make sure your wallet has ETH.
               </div>
             ) : null}
             {balanceError && (

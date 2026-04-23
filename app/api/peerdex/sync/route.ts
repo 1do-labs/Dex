@@ -3,7 +3,7 @@ import { decodeEventLog, isAddress, parseAbiItem } from 'viem';
 import { prisma } from '@/server/prisma';
 import { getPrismaSchemaMismatchMessage } from '@/server/prisma-error';
 import { getChainClient } from '@/server/chain';
-import { MOSS_CONFIG } from '@/mossConfig';
+import { RUNTIME_CONFIG } from '@/runtimeConfig';
 import {
   applyOrderCancellation,
   applyOrderFill,
@@ -170,7 +170,7 @@ async function syncReceipt(chainId: number, txHash: `0x${string}`, logic: string
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const chainId = Number(body.chainId ?? MOSS_CONFIG.CHAIN_ID ?? 11155111);
+    const chainId = Number(body.chainId ?? RUNTIME_CONFIG.CHAIN_ID ?? 11155111);
     if (!Number.isInteger(chainId)) {
       return NextResponse.json({ error: 'Invalid chainId' }, { status: 400 });
     }
@@ -180,7 +180,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid txHash' }, { status: 400 });
     }
 
-    const logicRaw = body.logic ?? MOSS_CONFIG.CONTRACTS.peerDex ?? '';
+    const logicRaw = body.logic ?? RUNTIME_CONFIG.CONTRACTS.peerDex ?? '';
     const logic = logicRaw && isAddress(logicRaw) ? normalizeAddress(logicRaw) : null;
     const { counts, receipt } = await syncReceipt(chainId, txHashRaw as `0x${string}`, logic);
 
@@ -202,12 +202,12 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = req.nextUrl;
-    const chainId = Number(searchParams.get('chainId') || MOSS_CONFIG.CHAIN_ID || 11155111);
+    const chainId = Number(searchParams.get('chainId') || RUNTIME_CONFIG.CHAIN_ID || 11155111);
     if (!Number.isInteger(chainId)) {
       return NextResponse.json({ error: 'Invalid chainId' }, { status: 400 });
     }
 
-    const logicRaw = searchParams.get('logic') || MOSS_CONFIG.CONTRACTS.peerDex || '';
+    const logicRaw = searchParams.get('logic') || RUNTIME_CONFIG.CONTRACTS.peerDex || '';
     const logic = logicRaw && isAddress(logicRaw) ? normalizeAddress(logicRaw) : null;
 
     const client = getChainClient(chainId);

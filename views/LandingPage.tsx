@@ -64,7 +64,7 @@ const LandingPage: React.FC = () => {
       <section className="flex flex-col lg:flex-row items-center gap-10 md:gap-16">
         <div className="flex-1 text-center lg:text-left space-y-6 md:space-y-8 order-2 lg:order-1">
           <div className="inline-block px-4 py-1.5 bg-indigo-900/50 border-2 border-indigo-700 rounded-full text-peer-cyan font-black text-xs md:text-sm uppercase tracking-widest animate-fade-in">
-             ✨ Intent Trading, Moss 7702 Settlement
+             ✨ Intent Trading, 1do 7702 Settlement
           </div>
           <h1 className="text-4xl sm:text-6xl md:text-8xl font-black leading-tight tracking-tighter text-white drop-shadow-2xl">
             SIGN FAST. <br className="hidden sm:block"/>
@@ -83,13 +83,13 @@ const LandingPage: React.FC = () => {
           </div>
           <div className="flex items-center gap-4 justify-center lg:justify-start pt-4">
              <div className="flex -space-x-3">
-               {['M', 'O', 'S', 'S'].map((letter, index) => (
+               {['1', 'D', 'O'].map((letter, index) => (
                  <div key={`${letter}-${index}`} className="w-8 h-8 md:w-10 md:h-10 rounded-full border-2 md:border-4 border-peer-bg bg-indigo-700 flex items-center justify-center font-black text-[10px] md:text-xs">
                    {letter}
                  </div>
                ))}
              </div>
-             <span className="text-indigo-400 font-bold text-xs md:text-sm">Powered by MossDapp</span>
+             <span className="text-indigo-400 font-bold text-xs md:text-sm">Powered by 1do</span>
           </div>
         </div>
 

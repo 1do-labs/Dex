@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { decodeEventLog, isAddress, parseAbiItem } from 'viem';
 import { prisma } from '@/server/prisma';
 import { getPrismaSchemaMismatchMessage } from '@/server/prisma-error';
-import { MOSS_CONFIG } from '@/mossConfig';
+import { RUNTIME_CONFIG } from '@/runtimeConfig';
 import {
   applyOrderCancellation,
   applyOrderFill,
@@ -110,8 +110,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, processed: 0 });
     }
 
-    const chainId = Number(req.nextUrl.searchParams.get('chainId') || MOSS_CONFIG.CHAIN_ID || 11155111);
-    const logicRaw = req.nextUrl.searchParams.get('logic') || MOSS_CONFIG.CONTRACTS.peerDex || '';
+    const chainId = Number(req.nextUrl.searchParams.get('chainId') || RUNTIME_CONFIG.CHAIN_ID || 11155111);
+    const logicRaw = req.nextUrl.searchParams.get('logic') || RUNTIME_CONFIG.CONTRACTS.peerDex || '';
     const logic = logicRaw && isAddress(logicRaw) ? normalizeAddress(logicRaw) : null;
 
     let filledCount = 0;

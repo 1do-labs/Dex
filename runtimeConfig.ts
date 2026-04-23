@@ -3,7 +3,7 @@ const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const sepoliaDeployments = {
   chainId: 11155111,
   contracts: {
-    AccountImplementation: '0xD4f13d5D1c70f20BD78640F2e2BEc98A460d1c85',
+    AccountImplementation: '0x6e9e5263537f8728eB1A9846E131Df8f75DAeef0',
     LogicRegistry: '0xfBCBEA83d7F6668Be4bbBD61fE821f64CF164484',
     PeerDex: '0x8aA72fFD3c693c0f7bEC2035577daBeb87465a08',
     TestUSDC: '0x9d4b951592c31dc042efDC4E1F8aE00718b96fe1',

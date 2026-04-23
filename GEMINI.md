@@ -1,7 +1,7 @@
 # PeerDex - Gemini Context
 
 ## Project Overview
-**PeerDex** is a standalone frontend + off-chain order relay for the current Moss PeerDex contract flow. It is built as a **Next.js** application with a playful block-themed aesthetic, but its runtime model is now aligned to the latest Moss ERC-7702 wallet architecture.
+**PeerDex** is a standalone frontend + off-chain order relay for the current 1do PeerDex contract flow. It is built as a **Next.js** application with a playful block-themed aesthetic, but its runtime model is now aligned to the latest 1do ERC-7702 wallet architecture.
 
 - **Type:** Web3 DApp / DEX
 - **Framework:** Next.js 15 (App Router)
@@ -31,16 +31,16 @@ The project follows a standard Next.js App Router structure with specific folder
 - **`app/api/peerdex/*`**: Order ingest, history, sync, and webhook handlers.
 - **`constants.ts`**: application constants.
 - **`types.ts`**: Centralized TypeScript definitions.
-- **`mossConfig.ts`**: Configuration for current Sepolia contracts and RPC endpoints.
+- **`runtimeConfig.ts`**: Configuration for current Sepolia contracts and RPC endpoints.
 - **`web3.ts`**: wagmi config.
 
-## Key Configuration (`mossConfig.ts`)
+## Key Configuration (`runtimeConfig.ts`)
 
 This file handles environment-specific settings, primarily targeting the **Sepolia** testnet.
 
 - **RPC_URL**: Defaults to Alchemy Sepolia or uses `NEXT_PUBLIC_SEPOLIA_RPC_URL`.
 - **Contracts**: Contains addresses for:
-    - `Moss7702Implementation`
+    - `AccountImplementation`
     - `LogicRegistry`
     - `PeerDex`
     - Test tokens (`TestUSDC`, `TestUSDT`, `TestWETH`)

@@ -4,7 +4,7 @@ import { Address, erc20Abi, formatUnits, getAddress, parseUnits } from 'viem';
 import { Market, Order, Token } from '../types';
 import Button from './Button';
 import TokenIcon from './TokenIcon';
-import { MOSS_CONFIG } from '../mossConfig';
+import { RUNTIME_CONFIG } from '../runtimeConfig';
 import { ensurePeerDexRuntimeAccess, type Eip1193Provider } from '../runtime';
 import { signOffchainOrder } from '../services/offchainOrders';
 import { isNativeAsset } from '../lib/peerdexOrder';
@@ -363,7 +363,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
         amountOut,
         expiry,
         nonce,
-        chainId: BigInt(MOSS_CONFIG.CHAIN_ID),
+        chainId: BigInt(RUNTIME_CONFIG.CHAIN_ID),
         ownerProvider,
       });
 
@@ -378,15 +378,15 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
           nonce: nonce.toString(),
         },
         signature,
-        chainId: MOSS_CONFIG.CHAIN_ID,
-        logic: MOSS_CONFIG.CONTRACTS.peerDex,
+        chainId: RUNTIME_CONFIG.CHAIN_ID,
+        logic: RUNTIME_CONFIG.CONTRACTS.peerDex,
       };
 
       setNeedsInstall(false);
 
-      if (MOSS_CONFIG.OFFCHAIN_API) {
+      if (RUNTIME_CONFIG.OFFCHAIN_API) {
          try {
-             const apiUrl = new URL(MOSS_CONFIG.OFFCHAIN_API, window.location.origin);
+             const apiUrl = new URL(RUNTIME_CONFIG.OFFCHAIN_API, window.location.origin);
              const res = await fetch(apiUrl.toString(), {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
@@ -492,16 +492,16 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
             <>
               <div className="text-indigo-200 mt-2">
                 {accessHint === 'enable'
-                  ? 'Enable PeerDex in Moss Settings first.'
-                  : 'Install PeerDex in Moss Store first.'}
+                  ? 'Enable PeerDex in 1do Settings first.'
+                  : 'Install PeerDex in 1do Store first.'}
               </div>
               <a
-                href={accessHint === 'enable' ? 'https://mossdapp.com/app' : 'https://store.mossdapp.com'}
+                href={accessHint === 'enable' ? 'https://app.1do.io' : 'https://store.1do.io'}
                 target="_blank"
                 rel="noreferrer"
                 className="mt-2 inline-flex items-center justify-center px-3 py-1 rounded-lg bg-peer-cyan text-indigo-900 text-[10px] font-black uppercase tracking-widest border-b-4 border-cyan-700 hover:opacity-90 transition-colors"
               >
-                {accessHint === 'enable' ? 'Open Moss Settings' : 'Install in Moss Store'}
+                {accessHint === 'enable' ? 'Open 1do Settings' : 'Install in 1do Store'}
               </a>
             </>
           )}
@@ -810,16 +810,16 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
             <>
               <div className="text-indigo-200 mt-2">
                 {reverseAccessHint === 'enable'
-                  ? 'Enable PeerDex in Moss Settings first.'
-                  : 'Install PeerDex in Moss Store first.'}
+                  ? 'Enable PeerDex in 1do Settings first.'
+                  : 'Install PeerDex in 1do Store first.'}
               </div>
               <a
-                href={reverseAccessHint === 'enable' ? 'https://mossdapp.com/app' : 'https://store.mossdapp.com'}
+                href={reverseAccessHint === 'enable' ? 'https://app.1do.io' : 'https://store.1do.io'}
                 target="_blank"
                 rel="noreferrer"
                 className="mt-2 inline-flex items-center justify-center px-3 py-1 rounded-lg bg-peer-cyan text-indigo-900 text-[10px] font-black uppercase tracking-widest border-b-4 border-cyan-700 hover:opacity-90 transition-colors"
               >
-                {reverseAccessHint === 'enable' ? 'Open Moss Settings' : 'Install in Moss Store'}
+                {reverseAccessHint === 'enable' ? 'Open 1do Settings' : 'Install in 1do Store'}
               </a>
             </>
           )}

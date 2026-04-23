@@ -1,4 +1,4 @@
-import { MOSS_CONFIG } from './mossConfig';
+import { RUNTIME_CONFIG } from './runtimeConfig';
 
 type SyncPeerDexReceiptParams = {
   txHash: `0x${string}`;
@@ -100,8 +100,8 @@ async function postReceiptSync(txHash: `0x${string}`) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      chainId: MOSS_CONFIG.CHAIN_ID,
-      logic: MOSS_CONFIG.CONTRACTS.peerDex,
+      chainId: RUNTIME_CONFIG.CHAIN_ID,
+      logic: RUNTIME_CONFIG.CONTRACTS.peerDex,
       txHash,
     }),
     cache: 'no-store',

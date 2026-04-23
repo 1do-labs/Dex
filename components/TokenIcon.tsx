@@ -66,8 +66,8 @@ const TokenIcon = ({
     return buildTrustWalletLogo(address);
   }, [logo, address]);
 
-  const isMossLogo = resolvedLogo === '/icon.svg';
-  const imgClassName = isMossLogo
+  const isOnedoLogo = resolvedLogo === '/icon.svg';
+  const imgClassName = isOnedoLogo
     ? 'rounded-full object-contain bg-white p-0.5 box-border shadow-sm ring-1 ring-black/5'
     : 'rounded-full object-cover bg-white shadow-sm ring-1 ring-black/5';
 

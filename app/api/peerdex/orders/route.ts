@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { getAddress, isAddress, recoverTypedDataAddress } from 'viem';
 import { prisma } from '@/server/prisma';
 import { getPrismaSchemaMismatchMessage } from '@/server/prisma-error';
-import { MOSS_CONFIG } from '@/mossConfig';
+import { RUNTIME_CONFIG } from '@/runtimeConfig';
 import { buildPeerDexTypedData, getPeerDexOrderKind, hashPeerDexOrder } from '@/lib/peerdexOrder';
 import {
   applyDirectionalFilters,
@@ -57,9 +57,9 @@ const parseOptionalAddress = (value: string | null) => {
 const getRequiredLogic = (bodyLogic?: unknown) => {
   const logicFromBody = typeof bodyLogic === 'string' ? parseOptionalAddress(bodyLogic) : null;
   const logicFromConfig =
-    MOSS_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000' &&
-    isAddress(MOSS_CONFIG.CONTRACTS.peerDex)
-      ? normalizeAddress(MOSS_CONFIG.CONTRACTS.peerDex)
+    RUNTIME_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000' &&
+    isAddress(RUNTIME_CONFIG.CONTRACTS.peerDex)
+      ? normalizeAddress(RUNTIME_CONFIG.CONTRACTS.peerDex)
       : null;
   return logicFromBody || logicFromConfig;
 };
@@ -138,7 +138,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing order' }, { status: 400, headers: corsHeaders });
     }
 
-    const chainId = parseChainId(body.chainId, MOSS_CONFIG.CHAIN_ID ?? 11155111);
+    const chainId = parseChainId(body.chainId, RUNTIME_CONFIG.CHAIN_ID ?? 11155111);
     if (chainId === null) {
       return NextResponse.json({ error: 'Invalid chainId' }, { status: 400, headers: corsHeaders });
     }
