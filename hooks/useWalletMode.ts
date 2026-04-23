@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAccount, usePublicClient } from 'wagmi';
-import { MOSS_CONFIG } from '../mossConfig';
+import { RUNTIME_CONFIG } from '../runtimeConfig';
 import {
   getWalletModeDetails,
   readAccountCode,
@@ -10,17 +10,17 @@ import {
   type WalletMode,
 } from '../runtime';
 
-type UseMossWalletModeResult = {
+type UseWalletModeResult = {
   mode: WalletMode;
   loading: boolean;
   delegateAddress: `0x${string}` | null;
-  isMoss7702: boolean;
+  is1do7702: boolean;
   isOther7702: boolean;
-  isMossWallet: boolean;
+  is1doWallet: boolean;
   refresh: () => void;
 };
 
-export function useMossWalletMode(): UseMossWalletModeResult {
+export function useWalletMode(): UseWalletModeResult {
   const { address, connector, isConnected } = useAccount();
   const publicClient = usePublicClient();
   const [mode, setMode] = useState<WalletMode>('eoa');
@@ -89,7 +89,7 @@ export function useMossWalletMode(): UseMossWalletModeResult {
           publicClient,
           provider,
         });
-        const next = getWalletModeDetails(code, MOSS_CONFIG.CONTRACTS.moss7702Implementation);
+        const next = getWalletModeDetails(code, RUNTIME_CONFIG.CONTRACTS.accountImplementation);
         if (!cancelled) {
           setMode(next.mode);
           setDelegateAddress(next.delegateAddress);
@@ -117,9 +117,9 @@ export function useMossWalletMode(): UseMossWalletModeResult {
       mode,
       loading,
       delegateAddress,
-      isMoss7702: mode === 'moss_7702',
+      is1do7702: mode === 'onedo_7702',
       isOther7702: mode === 'other_7702',
-      isMossWallet: mode === 'moss_7702',
+      is1doWallet: mode === 'onedo_7702',
       refresh,
     }),
     [delegateAddress, loading, mode, refresh],

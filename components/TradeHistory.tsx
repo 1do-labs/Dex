@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAccount, usePublicClient, useWriteContract } from 'wagmi';
 import { encodeFunctionData, formatUnits, getAddress } from 'viem';
 import { Market, Token } from '../types';
-import { MOSS_CONFIG } from '../mossConfig';
+import { RUNTIME_CONFIG } from '../runtimeConfig';
 import {
   APP_RUNTIME_ABI,
   ensurePeerDexRuntimeAccess,
@@ -16,9 +16,9 @@ import { compactUiText } from '../uiFeedback';
 import { enqueuePeerDexReceiptSync, syncPeerDexReceipt } from '../receiptSync';
 
 const EXPLORER_BASE =
-  MOSS_CONFIG.CHAIN_ID === 11155111
+  RUNTIME_CONFIG.CHAIN_ID === 11155111
     ? 'https://sepolia.etherscan.io'
-    : MOSS_CONFIG.CHAIN_ID === 1
+    : RUNTIME_CONFIG.CHAIN_ID === 1
       ? 'https://etherscan.io'
       : null;
 
@@ -151,7 +151,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
       setActionError('Missing order details');
       return;
     }
-    if (!MOSS_CONFIG.CONTRACTS.peerDex || MOSS_CONFIG.CONTRACTS.peerDex === '0x0000000000000000000000000000000000000000') {
+    if (!RUNTIME_CONFIG.CONTRACTS.peerDex || RUNTIME_CONFIG.CONTRACTS.peerDex === '0x0000000000000000000000000000000000000000') {
       setActionTxHash(null);
       setActionError('PeerDex configuration missing');
       return;
@@ -222,9 +222,9 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
         account: getAddress(account),
         address: getAddress(account),
         abi: APP_RUNTIME_ABI,
-        chainId: chainId ?? MOSS_CONFIG.CHAIN_ID,
-        functionName: 'executeApp',
-        args: [MOSS_CONFIG.CONTRACTS.peerDex, cancelData],
+        chainId: chainId ?? RUNTIME_CONFIG.CHAIN_ID,
+        functionName: 'executeRuntimeApp',
+        args: [RUNTIME_CONFIG.CONTRACTS.peerDex, cancelData],
       } as any);
       enqueuePeerDexReceiptSync(txHash as `0x${string}`);
 
@@ -267,7 +267,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
         const maker = getAddress(account);
         const baseOrigin =
           typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
-        const ordersBaseUrl = new URL(MOSS_CONFIG.OFFCHAIN_API, baseOrigin);
+        const ordersBaseUrl = new URL(RUNTIME_CONFIG.OFFCHAIN_API, baseOrigin);
         const tradesBaseUrl = new URL('/api/peerdex/trades', baseOrigin);
 
         const buildUrl = (baseUrl: URL) => {
@@ -278,14 +278,14 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
           if (includeExpired && mode === 'orders') {
             url.searchParams.set('includeExpired', '1');
           }
-          url.searchParams.set('chainId', String(MOSS_CONFIG.CHAIN_ID));
+          url.searchParams.set('chainId', String(RUNTIME_CONFIG.CHAIN_ID));
           if (mode === 'trades') {
             url.searchParams.set('participant', maker);
           } else {
             url.searchParams.set('maker', maker);
           }
-          if (MOSS_CONFIG.CONTRACTS.peerDex && MOSS_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000') {
-            url.searchParams.set('logic', MOSS_CONFIG.CONTRACTS.peerDex);
+          if (RUNTIME_CONFIG.CONTRACTS.peerDex && RUNTIME_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000') {
+            url.searchParams.set('logic', RUNTIME_CONFIG.CONTRACTS.peerDex);
           }
           url.searchParams.set('pairTokenA', getAddress(baseToken.address!));
           url.searchParams.set('pairTokenB', getAddress(quoteToken.address!));

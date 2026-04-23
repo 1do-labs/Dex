@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RainbowKitProvider, lightTheme } from '@rainbow-me/rainbowkit';
 import { sepolia } from 'wagmi/chains';
 import { wagmiConfig } from '../web3';
-import { MossAvatar } from '../components/web3/MossAvatar';
+import { WalletAvatar } from '../components/web3/WalletAvatar';
 
 export default function Web3Provider({ children }: { children: ReactNode }) {
   const [queryClient] = useState(() => new QueryClient());
@@ -22,7 +22,7 @@ export default function Web3Provider({ children }: { children: ReactNode }) {
   return (
     <WagmiProvider config={wagmiConfig}>
       <QueryClientProvider client={queryClient}>
-        <RainbowKitProvider initialChain={sepolia} theme={theme} avatar={MossAvatar}>
+        <RainbowKitProvider initialChain={sepolia} theme={theme} avatar={WalletAvatar}>
           {children}
         </RainbowKitProvider>
       </QueryClientProvider>

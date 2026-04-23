@@ -6,9 +6,9 @@ import {
   type Hex,
   type PublicClient,
 } from 'viem';
-import { MOSS_CONFIG } from './mossConfig';
+import { RUNTIME_CONFIG } from './runtimeConfig';
 
-export type WalletMode = 'moss_7702' | 'other_7702' | 'eoa';
+export type WalletMode = 'onedo_7702' | 'other_7702' | 'eoa';
 export type WalletModeDetails = {
   mode: WalletMode;
   delegateAddress: `0x${string}` | null;
@@ -53,7 +53,7 @@ export const REGISTRY_APP_VIEW_ABI = [
 export const APP_RUNTIME_ABI = [
   {
     type: 'function',
-    name: 'executeApp',
+    name: 'executeRuntimeApp',
     stateMutability: 'payable',
     inputs: [
       { name: 'app', type: 'address' },
@@ -63,19 +63,18 @@ export const APP_RUNTIME_ABI = [
   },
 ] as const;
 
-export const MOSS_ACCOUNT_EXECUTE_ABI = [
+export const ACCOUNT_EXECUTE_ABI = [
   {
     type: 'function',
     name: 'executeWithTokenPull',
     stateMutability: 'payable',
     inputs: [
       { name: 'target', type: 'address' },
-      { name: 'value', type: 'uint256' },
       { name: 'data', type: 'bytes' },
       { name: 'asset', type: 'address' },
       { name: 'maxAmount', type: 'uint256' },
     ],
-    outputs: [{ name: 'result', type: 'bytes' }],
+    outputs: [],
   },
 ] as const;
 
@@ -103,16 +102,16 @@ export const get7702DelegateAddress = (code?: Hex | null): `0x${string}` | null 
 
 export const getWalletModeDetails = (
   code?: Hex | null,
-  moss7702Implementation?: string | null,
+  accountImplementation?: string | null,
 ): WalletModeDetails => {
   const delegate = get7702DelegateAddress(code);
   if (!delegate) {
     return { mode: 'eoa', delegateAddress: null };
   }
 
-  const configured = normalizeConfiguredAddress(moss7702Implementation);
+  const configured = normalizeConfiguredAddress(accountImplementation);
   if (configured && delegate.toLowerCase() === configured.toLowerCase()) {
-    return { mode: 'moss_7702', delegateAddress: delegate };
+    return { mode: 'onedo_7702', delegateAddress: delegate };
   }
 
   return { mode: 'other_7702', delegateAddress: delegate };
@@ -215,7 +214,7 @@ export type WalletRuntimeAccess = {
   code?: 'rpc' | 'deploy';
 };
 
-export const ensureMossWalletRuntime = async (params: {
+export const ensureRuntimeWallet = async (params: {
   wallet: Address;
   provider?: Eip1193Provider | null;
   publicClient?: Pick<PublicClient, 'getCode'> | null;
@@ -235,15 +234,15 @@ export const ensureMossWalletRuntime = async (params: {
     provider: params.provider,
     publicClient: params.publicClient,
   });
-  const walletMode = getWalletModeDetails(code, MOSS_CONFIG.CONTRACTS.moss7702Implementation);
-  if (walletMode.mode !== 'moss_7702') {
+  const walletMode = getWalletModeDetails(code, RUNTIME_CONFIG.CONTRACTS.accountImplementation);
+  if (walletMode.mode !== 'onedo_7702') {
     return {
       ok: false,
       walletMode: walletMode.mode,
       delegateAddress: walletMode.delegateAddress,
       reason:
         walletMode.mode === 'other_7702'
-          ? 'This address delegates to a non-Moss 7702 runtime.'
+          ? 'This address delegates to a non-1do 7702 runtime.'
           : '7702 runtime is not active on this address.',
       code: 'deploy',
     };
@@ -261,8 +260,8 @@ export const ensurePeerDexRuntimeAccess = async (params: {
   provider?: Eip1193Provider | null;
   publicClient?: ReadablePublicClient | null;
 }): Promise<AppRuntimeAccess> => {
-  const peerDexLogic = normalizeConfiguredAddress(MOSS_CONFIG.CONTRACTS.peerDex);
-  const registry = normalizeConfiguredAddress(MOSS_CONFIG.CONTRACTS.registry);
+  const peerDexLogic = normalizeConfiguredAddress(RUNTIME_CONFIG.CONTRACTS.peerDex);
+  const registry = normalizeConfiguredAddress(RUNTIME_CONFIG.CONTRACTS.registry);
 
   if (!peerDexLogic || !registry) {
     return {
@@ -289,7 +288,7 @@ export const ensurePeerDexRuntimeAccess = async (params: {
   }
 
   try {
-    const runtime = await ensureMossWalletRuntime(params);
+    const runtime = await ensureRuntimeWallet(params);
     if (!runtime.ok) {
       return {
         ok: false,

@@ -2,7 +2,7 @@
 
 import { useId, useMemo } from 'react';
 import type { AvatarComponent } from '@rainbow-me/rainbowkit';
-import { useMossWalletMode } from '../../hooks/useMossWalletMode';
+import { useWalletMode } from '../../hooks/useWalletMode';
 
 const fallbackPalette = [
   { color: '#f4d35e', emoji: '🦊' },
@@ -73,12 +73,12 @@ const DefaultEmojiAvatar = ({
   );
 };
 
-export const MossAvatar: AvatarComponent = (props) => {
+export const WalletAvatar: AvatarComponent = (props) => {
   const { size, address, ensImage } = props;
-  const { isMossWallet } = useMossWalletMode();
+  const { is1doWallet } = useWalletMode();
   const maskId = useId();
 
-  if (!isMossWallet) {
+  if (!is1doWallet) {
     return <DefaultEmojiAvatar size={size} address={address} ensImage={ensImage} />;
   }
 

@@ -3,11 +3,11 @@ import { useAccount, usePublicClient, useWriteContract } from 'wagmi';
 import { encodeFunctionData, getAddress } from 'viem';
 import { Order, Token } from '../types';
 import Button from './Button';
-import { MOSS_CONFIG } from '../mossConfig';
+import { RUNTIME_CONFIG } from '../runtimeConfig';
 import {
   APP_RUNTIME_ABI,
-  MOSS_ACCOUNT_EXECUTE_ABI,
-  ensureMossWalletRuntime,
+  ACCOUNT_EXECUTE_ABI,
+  ensureRuntimeWallet,
   ensurePeerDexRuntimeAccess,
   type Eip1193Provider,
 } from '../runtime';
@@ -20,9 +20,9 @@ import { compactUiText } from '../uiFeedback';
 import { enqueuePeerDexReceiptSync, syncPeerDexReceipt } from '../receiptSync';
 
 const EXPLORER_BASE =
-  MOSS_CONFIG.CHAIN_ID === 11155111
+  RUNTIME_CONFIG.CHAIN_ID === 11155111
     ? 'https://sepolia.etherscan.io'
-    : MOSS_CONFIG.CHAIN_ID === 1
+    : RUNTIME_CONFIG.CHAIN_ID === 1
       ? 'https://etherscan.io'
       : null;
 
@@ -98,13 +98,13 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
       const provider = (await connector?.getProvider?.().catch(() => undefined)) as
         | Eip1193Provider
         | undefined;
-      const buyerRuntime = await ensureMossWalletRuntime({
+      const buyerRuntime = await ensureRuntimeWallet({
         wallet: buyerWallet,
         provider,
         publicClient: publicClient ?? undefined,
       });
       if (!buyerRuntime.ok) {
-        throw new Error(buyerRuntime.reason || 'Moss 7702 runtime is not active on the buyer wallet');
+        throw new Error(buyerRuntime.reason || '1do 7702 runtime is not active on the buyer wallet');
       }
 
       const fillTarget = parseFloat(fillAmount) || 0;
@@ -154,7 +154,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
 
         const expectedOut = normalizedOrder.amountOut;
 
-        if (!MOSS_CONFIG.CONTRACTS.peerDex || MOSS_CONFIG.CONTRACTS.peerDex === '0x0000000000000000000000000000000000000000') {
+        if (!RUNTIME_CONFIG.CONTRACTS.peerDex || RUNTIME_CONFIG.CONTRACTS.peerDex === '0x0000000000000000000000000000000000000000') {
           throw new Error('PeerDex configuration missing');
         }
 
@@ -190,24 +190,24 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
             account: buyerWallet,
             address: getAddress(order.maker),
             abi: APP_RUNTIME_ABI,
-            chainId: chainId ?? MOSS_CONFIG.CHAIN_ID,
-            functionName: 'executeApp',
-            args: [MOSS_CONFIG.CONTRACTS.peerDex, fillData],
+            chainId: chainId ?? RUNTIME_CONFIG.CHAIN_ID,
+            functionName: 'executeRuntimeApp',
+            args: [RUNTIME_CONFIG.CONTRACTS.peerDex, fillData],
             value: normalizedOrder.amountOut,
           } as any)) as `0x${string}`;
         } else {
           const executeAppCalldata = encodeFunctionData({
             abi: APP_RUNTIME_ABI,
-            functionName: 'executeApp',
-            args: [MOSS_CONFIG.CONTRACTS.peerDex, fillData],
+            functionName: 'executeRuntimeApp',
+            args: [RUNTIME_CONFIG.CONTRACTS.peerDex, fillData],
           });
           tx = (await writeContractAsync({
             account: buyerWallet,
             address: buyerWallet,
-            abi: MOSS_ACCOUNT_EXECUTE_ABI,
-            chainId: chainId ?? MOSS_CONFIG.CHAIN_ID,
+            abi: ACCOUNT_EXECUTE_ABI,
+            chainId: chainId ?? RUNTIME_CONFIG.CHAIN_ID,
             functionName: 'executeWithTokenPull',
-            args: [getAddress(order.maker), 0n, executeAppCalldata, normalizedOrder.tokenOut, expectedOut],
+            args: [getAddress(order.maker), executeAppCalldata, normalizedOrder.tokenOut, expectedOut],
           } as any)) as `0x${string}`;
         }
         enqueuePeerDexReceiptSync(tx as `0x${string}`);

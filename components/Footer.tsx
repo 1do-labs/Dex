@@ -10,10 +10,10 @@ const Footer: React.FC = () => {
          <span className="font-black text-xl tracking-tighter">PEERDEX</span>
       </div>
       <div className="flex gap-8 text-indigo-400 font-bold text-sm">
-         <a href="https://x.com/moss_dapp" className="hover:text-peer-cyan transition-colors">X</a>
-         <a href="https://store.mossdapp.com" className="hover:text-peer-cyan transition-colors">Store</a>
-         <a href="https://docs.mossdapp.com" className="hover:text-peer-cyan transition-colors">Docs</a>
-         <a href="https://github.com/mossdapp" className="hover:text-peer-cyan transition-colors">Github</a>
+         <a href="https://x.com/1do-labs" className="hover:text-peer-cyan transition-colors">X</a>
+         <a href="https://store.1do.io" className="hover:text-peer-cyan transition-colors">Store</a>
+         <a href="https://docs.1do.io" className="hover:text-peer-cyan transition-colors">Docs</a>
+         <a href="https://github.com/1do-labs/" className="hover:text-peer-cyan transition-colors">Github</a>
       </div>
       <div className="text-indigo-500 text-xs font-bold">
          © 2026 PEERDEX. STACK YOUR ORDERS.
