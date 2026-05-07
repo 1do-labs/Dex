@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Card from '../components/Card';
 import { TOKENS } from '../constants';
 import { buildTradeHref } from '../lib/marketRoute';
+import { STORE_BASE_URL } from '../lib/runtime-registry';
 
 const steps = [
   {
@@ -79,7 +80,7 @@ const LearnMorePage: React.FC = () => {
               START WITH ETH/USDC
             </Link>
             <a
-              href="https://store.1do.io"
+              href={STORE_BASE_URL}
               target="_blank"
               rel="noreferrer"
               className={secondaryLinkClass}
