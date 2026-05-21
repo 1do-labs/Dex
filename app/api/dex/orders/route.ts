@@ -4,7 +4,7 @@ import { getAddress, isAddress, recoverTypedDataAddress } from 'viem';
 import { prisma } from '@/server/prisma';
 import { getPrismaSchemaMismatchMessage } from '@/server/prisma-error';
 import { RUNTIME_CONFIG } from '@/runtimeConfig';
-import { buildPeerDexTypedData, getPeerDexOrderKind, hashPeerDexOrder } from '@/lib/peerdexOrder';
+import { buildDexTypedData, getDexOrderKind, hashDexOrder } from '@/lib/dexOrder';
 import {
   applyDirectionalFilters,
   buildPairFilters,
@@ -16,7 +16,7 @@ import {
   orderHashToHex,
   orderHashToBytes,
   upsertOpenOrder,
-} from '@/server/peerdex-order-store';
+} from '@/server/dex-order-store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -57,9 +57,9 @@ const parseOptionalAddress = (value: string | null) => {
 const getRequiredLogic = (bodyLogic?: unknown) => {
   const logicFromBody = typeof bodyLogic === 'string' ? parseOptionalAddress(bodyLogic) : null;
   const logicFromConfig =
-    RUNTIME_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000' &&
-    isAddress(RUNTIME_CONFIG.CONTRACTS.peerDex)
-      ? normalizeAddress(RUNTIME_CONFIG.CONTRACTS.peerDex)
+    RUNTIME_CONFIG.CONTRACTS.dex !== '0x0000000000000000000000000000000000000000' &&
+    isAddress(RUNTIME_CONFIG.CONTRACTS.dex)
+      ? normalizeAddress(RUNTIME_CONFIG.CONTRACTS.dex)
       : null;
   return logicFromBody || logicFromConfig;
 };
@@ -174,7 +174,7 @@ export async function POST(req: NextRequest) {
       );
     }
     try {
-      getPeerDexOrderKind(tokenIn, tokenOut);
+      getDexOrderKind(tokenIn, tokenOut);
     } catch (error: any) {
       return NextResponse.json({ error: error?.message || 'Invalid order kind' }, { status: 400, headers: corsHeaders });
     }
@@ -187,13 +187,13 @@ export async function POST(req: NextRequest) {
       expiry,
       nonce,
     };
-    const typedData = buildPeerDexTypedData({
+    const typedData = buildDexTypedData({
       maker: getAddress(maker),
       chainId,
       ...normalizedOrder,
     });
 
-    const orderHash = normalizeHex(hashPeerDexOrder({
+    const orderHash = normalizeHex(hashDexOrder({
       maker: getAddress(maker),
       chainId,
       ...normalizedOrder,

@@ -198,7 +198,7 @@ const WrapView: React.FC = () => {
         <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-indigo-900/50 border-2 border-indigo-700 rounded-full text-peer-cyan font-black text-xs md:text-sm uppercase tracking-widest animate-fade-in">
           🔁 ETH ⇄ WETH
         </div>
-        <h1 className="text-3xl sm:text-5xl font-black tracking-tight">Wrap ETH for PeerDex</h1>
+        <h1 className="text-3xl sm:text-5xl font-black tracking-tight">Wrap ETH for Dex</h1>
         <p className="text-indigo-300 font-bold text-sm sm:text-base max-w-2xl mx-auto">
           1:1 conversion with instant settlement. Use WETH to place orders and trade without custody.
         </p>
@@ -282,7 +282,7 @@ const WrapView: React.FC = () => {
           <div className="mt-6 flex flex-col gap-3">
             {isConnectedReady && balanceLabel !== '--' ? (
               <div className="text-[11px] text-indigo-400 font-bold">
-                Wrapping uses your 1do wallet balance. Make sure your wallet has ETH.
+                Wrapping uses your 1Do wallet balance. Make sure your wallet has ETH.
               </div>
             ) : null}
             {balanceError && (

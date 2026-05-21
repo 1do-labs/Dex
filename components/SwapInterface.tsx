@@ -5,9 +5,9 @@ import { Market, Order, Token } from '../types';
 import Button from './Button';
 import TokenIcon from './TokenIcon';
 import { RUNTIME_CONFIG } from '../runtimeConfig';
-import { ensurePeerDexRuntimeAccess, type Eip1193Provider } from '../runtime';
+import { ensureDexRuntimeAccess, type Eip1193Provider } from '../runtime';
 import { signOffchainOrder } from '../services/offchainOrders';
-import { isNativeAsset } from '../lib/peerdexOrder';
+import { isNativeAsset } from '../lib/dexOrder';
 import { compactUiText, normalizeUiError } from '../uiFeedback';
 import { useWalletBalance } from '../hooks/useWalletBalance';
 
@@ -176,11 +176,11 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
     return `${reverseExpirySeconds}s`;
   }, [reverseExpiryMode, reverseExpirySeconds, reverseExpiryTimestamp]);
 
-  const ensureWalletSupportsPeerDex = async (wallet: Address) => {
+  const ensureWalletSupportsDex = async (wallet: Address) => {
     const provider = (await connector?.getProvider?.().catch(() => undefined)) as
       | Eip1193Provider
       | undefined;
-    return ensurePeerDexRuntimeAccess({
+    return ensureDexRuntimeAccess({
       wallet,
       provider,
       publicClient: publicClient ?? undefined,
@@ -309,7 +309,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       if (!trimmedAmountIn || Number(trimmedAmountIn) <= 0) throw new Error('Invalid amount');
       if (!trimmedAmountOut || Number(trimmedAmountOut) <= 0) throw new Error('Invalid amount');
 
-      const walletAccess = await ensureWalletSupportsPeerDex(getAddress(account) as Address);
+      const walletAccess = await ensureWalletSupportsDex(getAddress(account) as Address);
       if (!walletAccess.ok) {
         const hint = walletAccess.code === 'not-installed' ? 'install' : walletAccess.code === 'not-enabled' ? 'enable' : null;
         setNeedsInstall(Boolean(hint));
@@ -318,13 +318,13 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
           type: 'error',
           text:
             walletAccess.code === 'not-installed'
-              ? 'PeerDex not installed'
+              ? 'Dex is not available'
               : walletAccess.code === 'not-enabled'
-                ? 'PeerDex not enabled'
+                ? 'Dex not enabled'
                 : normalizeUiError(walletAccess.reason, 'Unable to place order'),
         });
         if (walletAccess.code !== 'not-installed' && walletAccess.code !== 'not-enabled') {
-          console.warn(walletAccess.reason || 'PeerDex access check failed');
+          console.warn(walletAccess.reason || 'Dex access check failed');
         }
         return;
       }
@@ -379,7 +379,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
         },
         signature,
         chainId: RUNTIME_CONFIG.CHAIN_ID,
-        logic: RUNTIME_CONFIG.CONTRACTS.peerDex,
+        logic: RUNTIME_CONFIG.CONTRACTS.dex,
       };
 
       setNeedsInstall(false);
@@ -492,16 +492,16 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
             <>
               <div className="text-indigo-200 mt-2">
                 {accessHint === 'enable'
-                  ? 'Enable PeerDex in 1do Settings first.'
-                  : 'Install PeerDex in 1do Store first.'}
+                  ? 'Enable Dex in 1Do Settings first.'
+                  : 'Dex is not available in the current runtime registry.'}
               </div>
               <a
-                href={accessHint === 'enable' ? 'https://app.1do.io' : 'https://store.1do.io'}
+                href="https://app.1do.io"
                 target="_blank"
                 rel="noreferrer"
                 className="mt-2 inline-flex items-center justify-center px-3 py-1 rounded-lg bg-peer-cyan text-indigo-900 text-[10px] font-black uppercase tracking-widest border-b-4 border-cyan-700 hover:opacity-90 transition-colors"
               >
-                {accessHint === 'enable' ? 'Open 1do Settings' : 'Install in 1do Store'}
+                {accessHint === 'enable' ? 'Open 1Do Settings' : 'Open 1Do App'}
               </a>
             </>
           )}
@@ -810,16 +810,16 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
             <>
               <div className="text-indigo-200 mt-2">
                 {reverseAccessHint === 'enable'
-                  ? 'Enable PeerDex in 1do Settings first.'
-                  : 'Install PeerDex in 1do Store first.'}
+                  ? 'Enable Dex in 1Do Settings first.'
+                  : 'Dex is not available in the current runtime registry.'}
               </div>
               <a
-                href={reverseAccessHint === 'enable' ? 'https://app.1do.io' : 'https://store.1do.io'}
+                href="https://app.1do.io"
                 target="_blank"
                 rel="noreferrer"
                 className="mt-2 inline-flex items-center justify-center px-3 py-1 rounded-lg bg-peer-cyan text-indigo-900 text-[10px] font-black uppercase tracking-widest border-b-4 border-cyan-700 hover:opacity-90 transition-colors"
               >
-                {reverseAccessHint === 'enable' ? 'Open 1do Settings' : 'Install in 1do Store'}
+                {reverseAccessHint === 'enable' ? 'Open 1Do Settings' : 'Open 1Do App'}
               </a>
             </>
           )}

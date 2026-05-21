@@ -8,7 +8,7 @@ import {
   applyOrderCancellation,
   applyOrderFill,
   normalizeAddress,
-} from '@/server/peerdex-order-store';
+} from '@/server/dex-order-store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -111,7 +111,7 @@ export async function POST(req: NextRequest) {
     }
 
     const chainId = Number(req.nextUrl.searchParams.get('chainId') || RUNTIME_CONFIG.CHAIN_ID || 11155111);
-    const logicRaw = req.nextUrl.searchParams.get('logic') || RUNTIME_CONFIG.CONTRACTS.peerDex || '';
+    const logicRaw = req.nextUrl.searchParams.get('logic') || RUNTIME_CONFIG.CONTRACTS.dex || '';
     const logic = logicRaw && isAddress(logicRaw) ? normalizeAddress(logicRaw) : null;
 
     let filledCount = 0;
@@ -198,7 +198,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (latestBlock !== null) {
-      const stateId = logic ? `peerdex:${chainId}:${logic}` : `peerdex:${chainId}:any`;
+      const stateId = logic ? `dex:${chainId}:${logic}` : `dex:${chainId}:any`;
       await prisma.syncState.upsert({
         where: { id: stateId },
         create: {
@@ -224,7 +224,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (error: any) {
-    console.error('[api/peerdex/webhook] error', error);
+    console.error('[api/dex/webhook] error', error);
     const message = getPrismaSchemaMismatchMessage(error) || error?.message || 'Server error';
     return NextResponse.json({ error: message }, { status: 500 });
   }

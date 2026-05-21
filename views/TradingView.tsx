@@ -11,9 +11,9 @@ import { Order } from '../types';
 import Button from '../components/Button';
 import { useMarketOrders } from '../hooks/useMarketOrders';
 import {
-  drainPendingPeerDexReceiptSyncs,
-  getPendingPeerDexReceiptSyncCount,
-  pendingPeerDexReceiptSyncEvent,
+  drainPendingDexReceiptSyncs,
+  getPendingDexReceiptSyncCount,
+  pendingDexReceiptSyncEvent,
 } from '../receiptSync';
 
 const PriceChart = dynamic(() => import('../components/PriceChart'), {
@@ -66,7 +66,7 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
 
   useEffect(() => {
     const syncPendingCount = () => {
-      setPendingReceiptSyncCount(getPendingPeerDexReceiptSyncCount());
+      setPendingReceiptSyncCount(getPendingDexReceiptSyncCount());
     };
 
     syncPendingCount();
@@ -75,9 +75,9 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
       syncPendingCount();
     };
 
-    window.addEventListener(pendingPeerDexReceiptSyncEvent, handlePendingChanged);
+    window.addEventListener(pendingDexReceiptSyncEvent, handlePendingChanged);
     return () => {
-      window.removeEventListener(pendingPeerDexReceiptSyncEvent, handlePendingChanged);
+      window.removeEventListener(pendingDexReceiptSyncEvent, handlePendingChanged);
     };
   }, []);
 
@@ -92,10 +92,10 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
 
     const runDrain = async () => {
       try {
-        const changed = await drainPendingPeerDexReceiptSyncs();
+        const changed = await drainPendingDexReceiptSyncs();
         if (cancelled) return;
 
-        const nextPendingCount = getPendingPeerDexReceiptSyncCount();
+        const nextPendingCount = getPendingDexReceiptSyncCount();
         setPendingReceiptSyncCount(nextPendingCount);
         if (changed) {
           setOrderBookRefresh((current) => current + 1);
@@ -127,13 +127,13 @@ const TradingView: React.FC<TradingViewProps> = ({ marketId }) => {
     };
 
     const handleFocus = () => {
-      if (getPendingPeerDexReceiptSyncCount() > 0) {
+      if (getPendingDexReceiptSyncCount() > 0) {
         runDrainNow();
       }
     };
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible' && getPendingPeerDexReceiptSyncCount() > 0) {
+      if (document.visibilityState === 'visible' && getPendingDexReceiptSyncCount() > 0) {
         runDrainNow();
       }
     };

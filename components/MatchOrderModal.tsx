@@ -8,16 +8,16 @@ import {
   APP_RUNTIME_ABI,
   ACCOUNT_EXECUTE_ABI,
   ensureRuntimeWallet,
-  ensurePeerDexRuntimeAccess,
+  ensureDexRuntimeAccess,
   type Eip1193Provider,
 } from '../runtime';
 import {
-  buildPeerDexContractOrder,
-  getPeerDexOrderKind,
-} from '../lib/peerdexOrder';
-import { PEER_DEX_ABI } from '../lib/peerdexAbi';
+  buildDexContractOrder,
+  getDexOrderKind,
+} from '../lib/dexOrder';
+import { DEX_ABI } from '../lib/dexAbi';
 import { compactUiText } from '../uiFeedback';
-import { enqueuePeerDexReceiptSync, syncPeerDexReceipt } from '../receiptSync';
+import { enqueueDexReceiptSync, syncDexReceipt } from '../receiptSync';
 
 const EXPLORER_BASE =
   RUNTIME_CONFIG.CHAIN_ID === 11155111
@@ -104,7 +104,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
         publicClient: publicClient ?? undefined,
       });
       if (!buyerRuntime.ok) {
-        throw new Error(buyerRuntime.reason || '1do 7702 runtime is not active on the buyer wallet');
+        throw new Error(buyerRuntime.reason || '1Do 7702 runtime is not active on the buyer wallet');
       }
 
       const fillTarget = parseFloat(fillAmount) || 0;
@@ -132,52 +132,52 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
           expiry: BigInt(order.raw.expiry),
           nonce: BigInt(order.raw.nonce),
         };
-        const kind = getPeerDexOrderKind(normalizedOrder.tokenIn, normalizedOrder.tokenOut);
+        const kind = getDexOrderKind(normalizedOrder.tokenIn, normalizedOrder.tokenOut);
 
         const fillBase = Math.min(remainingBase, order.amount);
         if (fillBase <= 0) continue;
         remainingBase = Math.max(0, remainingBase - fillBase);
         if (!order.amount) continue;
 
-        const makerAccess = await ensurePeerDexRuntimeAccess({
+        const makerAccess = await ensureDexRuntimeAccess({
           wallet: getAddress(order.maker),
           provider,
           publicClient: publicClient ?? undefined,
         });
         if (!makerAccess.ok) {
-          throw new Error(makerAccess.reason || 'Maker wallet cannot execute PeerDex');
+          throw new Error(makerAccess.reason || 'Maker wallet cannot execute Dex');
         }
 
         if (fillBase !== order.amount) {
-          throw new Error('Current PeerDex only supports full-fill orders');
+          throw new Error('Current Dex only supports full-fill orders');
         }
 
         const expectedOut = normalizedOrder.amountOut;
 
-        if (!RUNTIME_CONFIG.CONTRACTS.peerDex || RUNTIME_CONFIG.CONTRACTS.peerDex === '0x0000000000000000000000000000000000000000') {
-          throw new Error('PeerDex configuration missing');
+        if (!RUNTIME_CONFIG.CONTRACTS.dex || RUNTIME_CONFIG.CONTRACTS.dex === '0x0000000000000000000000000000000000000000') {
+          throw new Error('Dex configuration missing');
         }
 
-        const contractOrder = buildPeerDexContractOrder(normalizedOrder);
+        const contractOrder = buildDexContractOrder(normalizedOrder);
         let fillData: `0x${string}`;
         switch (contractOrder.kind) {
           case 'token_for_token':
             fillData = encodeFunctionData({
-              abi: PEER_DEX_ABI,
+              abi: DEX_ABI,
               functionName: 'fillSignedTokenForTokenOrderAsBuyer',
               args: [contractOrder.order, signature as `0x${string}`],
             });
             break;
           case 'native_for_token':
             fillData = encodeFunctionData({
-              abi: PEER_DEX_ABI,
+              abi: DEX_ABI,
               functionName: 'fillSignedNativeForTokenOrderAsBuyer',
               args: [contractOrder.order, signature as `0x${string}`],
             });
             break;
           case 'token_for_native':
             fillData = encodeFunctionData({
-              abi: PEER_DEX_ABI,
+              abi: DEX_ABI,
               functionName: 'fillSignedTokenForNativeOrderAsBuyer',
               args: [contractOrder.order, signature as `0x${string}`],
             });
@@ -192,14 +192,14 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
             abi: APP_RUNTIME_ABI,
             chainId: chainId ?? RUNTIME_CONFIG.CHAIN_ID,
             functionName: 'executeRuntimeApp',
-            args: [RUNTIME_CONFIG.CONTRACTS.peerDex, fillData],
+            args: [RUNTIME_CONFIG.CONTRACTS.dex, fillData],
             value: normalizedOrder.amountOut,
           } as any)) as `0x${string}`;
         } else {
           const executeAppCalldata = encodeFunctionData({
             abi: APP_RUNTIME_ABI,
             functionName: 'executeRuntimeApp',
-            args: [RUNTIME_CONFIG.CONTRACTS.peerDex, fillData],
+            args: [RUNTIME_CONFIG.CONTRACTS.dex, fillData],
           });
           tx = (await writeContractAsync({
             account: buyerWallet,
@@ -210,7 +210,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
             args: [getAddress(order.maker), executeAppCalldata, normalizedOrder.tokenOut, expectedOut],
           } as any)) as `0x${string}`;
         }
-        enqueuePeerDexReceiptSync(tx as `0x${string}`);
+        enqueueDexReceiptSync(tx as `0x${string}`);
         txHashes.push(tx as `0x${string}`);
       }
 
@@ -226,7 +226,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
             try {
               const receipt = await publicClient.waitForTransactionReceipt({ hash });
               try {
-                await syncPeerDexReceipt({ txHash: receipt.transactionHash });
+                await syncDexReceipt({ txHash: receipt.transactionHash });
               } catch (syncError) {
                 console.error(syncError);
               }

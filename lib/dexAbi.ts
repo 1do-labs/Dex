@@ -1,4 +1,4 @@
-export const PEER_DEX_ABI = [
+export const DEX_ABI = [
   {
     type: 'function',
     name: 'fillSignedTokenForTokenOrderAsBuyer',

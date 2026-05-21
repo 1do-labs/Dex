@@ -1,7 +1,7 @@
-# PeerDex - Gemini Context
+# Dex - Gemini Context
 
 ## Project Overview
-**PeerDex** is a standalone frontend + off-chain order relay for the current 1do PeerDex contract flow. It is built as a **Next.js** application with a playful block-themed aesthetic, but its runtime model is now aligned to the latest 1do ERC-7702 wallet architecture.
+**Dex** is a standalone frontend + off-chain order relay for the current Dex on 1Do contract flow. It is built as a **Next.js** application with a playful block-themed aesthetic, but its runtime model is now aligned to the latest 1Do ERC-7702 wallet architecture.
 
 - **Type:** Web3 DApp / DEX
 - **Framework:** Next.js 15 (App Router)
@@ -28,7 +28,7 @@ The project follows a standard Next.js App Router structure with specific folder
 - **`providers/`**: Context providers (e.g., `Web3Provider.tsx`).
 - **`services/`**: Logic for off-chain interactions (e.g., `offchainOrders.ts` for EIP-712 order signing).
 - **`prisma/`**: Off-chain order storage schema and migrations.
-- **`app/api/peerdex/*`**: Order ingest, history, sync, and webhook handlers.
+- **`app/api/dex/*`**: Order ingest, history, sync, and webhook handlers.
 - **`constants.ts`**: application constants.
 - **`types.ts`**: Centralized TypeScript definitions.
 - **`runtimeConfig.ts`**: Configuration for current Sepolia contracts and RPC endpoints.
@@ -42,7 +42,7 @@ This file handles environment-specific settings, primarily targeting the **Sepol
 - **Contracts**: Contains addresses for:
     - `AccountImplementation`
     - `LogicRegistry`
-    - `PeerDex`
+    - `Dex`
     - Test tokens (`TestUSDC`, `TestUSDT`, `TestWETH`)
 - **Environment Variables**: Prefixed with `NEXT_PUBLIC_` or `VITE_`; server-side sync also uses Alchemy and Prisma env vars.
 
@@ -50,10 +50,10 @@ This file handles environment-specific settings, primarily targeting the **Sepol
 
 - The connected address is the trading wallet address itself.
 - No in-app smart-wallet creation flow exists anymore.
-- PeerDex availability is determined by:
+- Dex availability is determined by:
   - wallet bytecode exists
-  - `LogicRegistry.isEntitled(address(0), PeerDex)` returns true
-  - `wallet.isAppEnabled(PeerDex)` returns true
+  - `LogicRegistry.isEntitled(address(0), Dex)` returns true
+  - `wallet.isAppEnabled(Dex)` returns true
 - Trade settlement is executed through the wallet runtime.
 
 ## Current Order Model
@@ -105,8 +105,8 @@ npx prisma generate
   - connect injected wallet
   - wallet passes 7702 + entitlement + app-enabled checks
   - sign and POST an order
-  - read it back through `/api/peerdex/orders`
-  - sync on-chain events through `/api/peerdex/sync`
+  - read it back through `/api/dex/orders`
+  - sync on-chain events through `/api/dex/sync`
 
 ## Distinctive Features
 - **UI:** Block-themed, "Hyper-Industrial" aesthetic with dark mode and acid green accents.

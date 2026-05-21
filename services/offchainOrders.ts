@@ -1,5 +1,5 @@
 import { Address, getAddress } from 'viem';
-import { buildPeerDexTypedData, hashPeerDexOrder } from '../lib/peerdexOrder';
+import { buildDexTypedData, hashDexOrder } from '../lib/dexOrder';
 
 const normalizeTypedDataValue = (value: unknown): unknown => {
   if (typeof value === 'bigint') return value.toString();
@@ -63,7 +63,7 @@ export const signOffchainOrder = async ({
         })) as string[])[0],
       );
 
-  const typedData = buildPeerDexTypedData({
+  const typedData = buildDexTypedData({
     maker,
     chainId,
     tokenIn,
@@ -83,7 +83,7 @@ export const signOffchainOrder = async ({
     method: 'eth_signTypedData_v4',
     params: [owner, payload],
   })) as `0x${string}`;
-  const hash = hashPeerDexOrder({
+  const hash = hashDexOrder({
     maker,
     chainId,
     tokenIn,

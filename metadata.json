@@ -1,5 +1,5 @@
 {
-  "name": "PeerDex",
-  "description": "A playful, block-themed decentralized exchange (DEX) with on-chain orderbook trading.",
+  "name": "Dex | 1Do",
+  "description": "Dex on 1Do: intent-based exchange with off-chain signed intents and on-chain wallet settlement.",
   "requestFramePermissions": []
 }

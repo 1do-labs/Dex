@@ -2,12 +2,12 @@ import { Address, getAddress, hashTypedData } from 'viem';
 
 export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000' as const;
 
-export type PeerDexOrderKind =
+export type DexOrderKind =
   | 'token_for_token'
   | 'native_for_token'
   | 'token_for_native';
 
-export type NormalizedPeerDexOrder = {
+export type NormalizedDexOrder = {
   tokenIn: Address;
   tokenOut: Address;
   amountIn: bigint;
@@ -16,7 +16,7 @@ export type NormalizedPeerDexOrder = {
   nonce: bigint;
 };
 
-type PeerDexTypedDataInput = NormalizedPeerDexOrder & {
+type DexTypedDataInput = NormalizedDexOrder & {
   maker: Address;
   chainId: bigint | number;
 };
@@ -58,18 +58,18 @@ export const isNativeAsset = (value?: string | null): boolean => {
   return getAddress(value as Address) === ZERO_ADDRESS;
 };
 
-export const getPeerDexOrderKind = (tokenIn: string, tokenOut: string): PeerDexOrderKind => {
+export const getDexOrderKind = (tokenIn: string, tokenOut: string): DexOrderKind => {
   const nativeIn = isNativeAsset(tokenIn);
   const nativeOut = isNativeAsset(tokenOut);
   if (nativeIn && nativeOut) {
-    throw new Error('PeerDex does not support native/native orders');
+    throw new Error('Dex does not support native/native orders');
   }
   if (nativeIn) return 'native_for_token';
   if (nativeOut) return 'token_for_native';
   return 'token_for_token';
 };
 
-export const getPeerDexFillFunctionName = (kind: PeerDexOrderKind) => {
+export const getDexFillFunctionName = (kind: DexOrderKind) => {
   switch (kind) {
     case 'token_for_token':
       return 'fillSignedTokenForTokenOrderAsBuyer';
@@ -80,7 +80,7 @@ export const getPeerDexFillFunctionName = (kind: PeerDexOrderKind) => {
   }
 };
 
-export const getPeerDexCancelFunctionName = (kind: PeerDexOrderKind) => {
+export const getDexCancelFunctionName = (kind: DexOrderKind) => {
   switch (kind) {
     case 'token_for_token':
       return 'cancelSignedTokenForTokenOrder';
@@ -91,8 +91,8 @@ export const getPeerDexCancelFunctionName = (kind: PeerDexOrderKind) => {
   }
 };
 
-export const buildPeerDexContractOrder = (order: NormalizedPeerDexOrder) => {
-  const kind = getPeerDexOrderKind(order.tokenIn, order.tokenOut);
+export const buildDexContractOrder = (order: NormalizedDexOrder) => {
+  const kind = getDexOrderKind(order.tokenIn, order.tokenOut);
   switch (kind) {
     case 'token_for_token':
       return {
@@ -131,12 +131,12 @@ export const buildPeerDexContractOrder = (order: NormalizedPeerDexOrder) => {
   }
 };
 
-export const buildPeerDexTypedData = (input: PeerDexTypedDataInput) => {
+export const buildDexTypedData = (input: DexTypedDataInput) => {
   const maker = getAddress(input.maker);
   const chainId = typeof input.chainId === 'bigint' ? input.chainId : BigInt(input.chainId);
-  const contractOrder = buildPeerDexContractOrder(input);
+  const contractOrder = buildDexContractOrder(input);
   const domain = {
-    name: 'PeerDex Order',
+    name: 'Dex Order on 1Do',
     version: '1',
     chainId,
     verifyingContract: maker,
@@ -188,8 +188,8 @@ export const buildPeerDexTypedData = (input: PeerDexTypedDataInput) => {
   }
 };
 
-export const hashPeerDexOrder = (input: PeerDexTypedDataInput) => {
-  const typedData = buildPeerDexTypedData(input);
+export const hashDexOrder = (input: DexTypedDataInput) => {
+  const typedData = buildDexTypedData(input);
   return hashTypedData({
     domain: typedData.domain,
     types: typedData.viemTypes as any,

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import Card from '../components/Card';
 import { TOKENS } from '../constants';
 import { buildTradeHref } from '../lib/marketRoute';
-import { STORE_BASE_URL } from '../lib/runtime-registry';
+import { CORE_APP_BASE_URL } from '../lib/runtime-registry';
 
 const steps = [
   {
@@ -13,13 +13,13 @@ const steps = [
   },
   {
     step: '02',
-    title: 'Activate 1do 7702',
-    description: 'PeerDex only works after 1do 7702 runtime is active on that address. If the app says runtime is not active, activate it in 1do first.',
+    title: 'Activate 1Do 7702',
+    description: 'Dex only works after 1Do 7702 runtime is active on that address. If the app says runtime is not active, activate it in 1Do first.',
   },
   {
     step: '03',
-    title: 'Install And Enable PeerDex',
-    description: 'Open 1do Store, allow PeerDex, then enable it in wallet Settings. If either entitlement or app enablement is missing, actions stay blocked.',
+    title: 'Enable Dex',
+    description: 'Open 1Do App, enable Dex in wallet Settings. If entitlement or app enablement is missing, actions stay blocked.',
   },
   {
     step: '04',
@@ -31,16 +31,16 @@ const steps = [
 const notes = [
   'Connected address = trading wallet. There is no separate in-app factory wallet flow anymore.',
   'Good first markets: ETH/USDC or ETH/USDT. Native ETH settlement now works directly.',
-  'PeerDex is an intent-based exchange, not an AMM and not a fully on-chain orderbook.',
+  'Dex is an intent-based exchange, not an AMM and not a fully on-chain orderbook.',
   'Posting an order really means signing and relaying an off-chain intent.',
   'Only fills and cancellations are on-chain.',
-  'Current PeerDex only supports full fills.',
+  'Current Dex only supports full fills.',
 ] as const;
 
 const checkpoints = [
   {
-    title: 'What PeerDex Checks',
-    body: 'PeerDex is available only when your address already has 7702 runtime code, the registry allows the app, and your wallet has explicitly enabled the app.',
+    title: 'What Dex Checks',
+    body: 'Dex is available only when your address already has 7702 runtime code, the registry allows the app, and your wallet has explicitly enabled the app.',
   },
   {
     title: 'What The Intent Is',
@@ -51,8 +51,8 @@ const checkpoints = [
     body: 'Posting to the relay is only intent publication and does not cost gas. Gas is paid only when someone fills or cancels, because settlement executes on-chain through the user’s own 7702-activated wallet.',
   },
   {
-    title: 'What PeerDex Is Not',
-    body: 'PeerDex is not a pool-based AMM and not a heavy on-chain orderbook. It keeps price discovery and intent distribution off-chain, then uses runtime execution only for final settlement.',
+    title: 'What Dex Is Not',
+    body: 'Dex is not a pool-based AMM and not a heavy on-chain orderbook. It keeps price discovery and intent distribution off-chain, then uses runtime execution only for final settlement.',
   },
 ] as const;
 
@@ -68,24 +68,24 @@ const LearnMorePage: React.FC = () => {
             User Guide
           </div>
           <h1 className="text-4xl sm:text-5xl md:text-7xl font-black leading-tight tracking-tighter text-white">
-            PEERDEX
+            Dex
             <br />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-peer-cyan via-white to-peer-lime">USER GUIDE FOR 1DO 7702</span>
           </h1>
           <p className="text-base md:text-xl text-indigo-200 font-bold max-w-2xl leading-relaxed">
-            This page matches the current app and contract flow: use your own wallet, activate it with 1do 7702, sign intents off-chain, and settle them on-chain only when matched.
+            This page matches the current app and contract flow: use your own wallet, activate it with 1Do 7702, sign intents off-chain, and settle them on-chain only when matched.
           </p>
           <div className="flex flex-col sm:flex-row gap-4">
             <Link href={buildTradeHref(TOKENS.find((token) => token.symbol === 'ETH') || TOKENS[0], TOKENS.find((token) => token.symbol === 'USDC') || TOKENS[1])} className={entryLinkClass}>
               START WITH ETH/USDC
             </Link>
             <a
-              href={STORE_BASE_URL}
+              href={CORE_APP_BASE_URL}
               target="_blank"
               rel="noreferrer"
               className={secondaryLinkClass}
             >
-              1DO STORE
+              1DO APP
             </a>
           </div>
         </div>
@@ -146,7 +146,7 @@ const LearnMorePage: React.FC = () => {
 
       <Card className="border-peer-lime/50 bg-gradient-to-r from-green-950/30 via-indigo-900/70 to-cyan-950/30">
         <div className="p-5 text-sm md:text-base font-bold text-indigo-100 leading-relaxed">
-          PeerDex now assumes the connected address is the wallet you actually want to trade with. Activate that wallet with 1do 7702 and enable the app before testing the intent flow.
+          Dex now assumes the connected address is the wallet you actually want to trade with. Activate that wallet with 1Do 7702 and enable the app before testing the intent flow.
         </div>
       </Card>
     </div>

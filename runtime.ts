@@ -242,7 +242,7 @@ export const ensureRuntimeWallet = async (params: {
       delegateAddress: walletMode.delegateAddress,
       reason:
         walletMode.mode === 'other_7702'
-          ? 'This address delegates to a non-1do 7702 runtime.'
+          ? 'This address delegates to a non-1Do 7702 runtime.'
           : '7702 runtime is not active on this address.',
       code: 'deploy',
     };
@@ -255,22 +255,22 @@ export const ensureRuntimeWallet = async (params: {
   };
 };
 
-export const ensurePeerDexRuntimeAccess = async (params: {
+export const ensureDexRuntimeAccess = async (params: {
   wallet: Address;
   provider?: Eip1193Provider | null;
   publicClient?: ReadablePublicClient | null;
 }): Promise<AppRuntimeAccess> => {
-  const peerDexLogic = normalizeConfiguredAddress(RUNTIME_CONFIG.CONTRACTS.peerDex);
+  const dexLogic = normalizeConfiguredAddress(RUNTIME_CONFIG.CONTRACTS.dex);
   const registry = normalizeConfiguredAddress(RUNTIME_CONFIG.CONTRACTS.registry);
 
-  if (!peerDexLogic || !registry) {
+  if (!dexLogic || !registry) {
     return {
       ok: false,
       walletMode: 'eoa',
       delegateAddress: null,
       safe: false,
       enabled: false,
-      reason: 'PeerDex configuration missing',
+      reason: 'Dex configuration missing',
       code: 'config',
     };
   }
@@ -308,7 +308,7 @@ export const ensurePeerDexRuntimeAccess = async (params: {
         address: registry,
         abi: REGISTRY_APP_VIEW_ABI,
         functionName: 'isEntitled',
-        args: [ZERO_ADDRESS, peerDexLogic],
+        args: [ZERO_ADDRESS, dexLogic],
       }),
       readContractWithProvider({
         provider: params.provider,
@@ -316,7 +316,7 @@ export const ensurePeerDexRuntimeAccess = async (params: {
         address: params.wallet,
         abi: ACCOUNT_APP_VIEW_ABI,
         functionName: 'isAppEnabled',
-        args: [peerDexLogic],
+        args: [dexLogic],
       }),
     ]);
 
@@ -329,7 +329,7 @@ export const ensurePeerDexRuntimeAccess = async (params: {
         delegateAddress: runtime.delegateAddress,
         safe: false,
         enabled: isEnabled,
-        reason: 'PeerDex is blocked by the platform gate.',
+        reason: 'Dex is blocked by the platform gate.',
         code: 'not-installed',
       };
     }
@@ -340,7 +340,7 @@ export const ensurePeerDexRuntimeAccess = async (params: {
         delegateAddress: runtime.delegateAddress,
         safe: isSafe,
         enabled: false,
-        reason: 'PeerDex installed but not enabled. Enable it in Settings first.',
+        reason: 'Dex is not enabled. Enable it in Settings first.',
         code: 'not-enabled',
       };
     }
@@ -359,7 +359,7 @@ export const ensurePeerDexRuntimeAccess = async (params: {
       delegateAddress: null,
       safe: false,
       enabled: false,
-      reason: 'Failed to read PeerDex permissions. Try again later.',
+      reason: 'Failed to read Dex permissions. Try again later.',
       code: 'read',
     };
   }

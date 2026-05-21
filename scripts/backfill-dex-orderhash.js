@@ -35,7 +35,7 @@ const getOrderKind = (tokenIn, tokenOut) => {
   const inLower = String(tokenIn).toLowerCase();
   const outLower = String(tokenOut).toLowerCase();
   if (inLower === ZERO_ADDRESS && outLower === ZERO_ADDRESS) {
-    throw new Error('PeerDex does not support native/native orders');
+    throw new Error('Dex does not support native/native orders');
   }
   if (inLower === ZERO_ADDRESS) return 'native_for_token';
   if (outLower === ZERO_ADDRESS) return 'token_for_native';
@@ -129,7 +129,7 @@ const main = async () => {
   );
   const tableNames = new Set((existingTables || []).map((row) => row.table_name));
   if (!tableNames.has('OpenOrder')) {
-    throw new Error('OpenOrder table not found. Run the current Prisma migrations for the standalone PeerDex app first.');
+    throw new Error('OpenOrder table not found. Run the current Prisma migrations for the standalone Dex app first.');
   }
 
   const orders = await prisma.openOrder.findMany({
@@ -151,7 +151,7 @@ const main = async () => {
     const typedOrder = buildTypedOrder(order);
     const eip712Hash = hashTypedData({
       domain: {
-        name: 'PeerDex Order',
+        name: 'Dex Order on 1Do',
         version: '1',
         chainId: BigInt(order.chainId),
         verifyingContract: order.maker,

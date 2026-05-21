@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 - Next.js + TypeScript App Router. Entry at `app/page.tsx` with shared providers in `app/providers.tsx`.
-- 当前是独立 PeerDex 前端 + 链下订单存储服务。Feature code集中在 repo 根目录：通用 UI 组件 `components/`，页面布局 `views/`，数据/常量在 `constants.ts`、类型在 `types.ts`，链下签名工具在 `services/`，Prisma schema/migrations 在 `prisma/`，API 路由在 `app/api/peerdex/*`。
+- 当前是独立 Dex 前端 + 链下订单存储服务。Feature code集中在 repo 根目录：通用 UI 组件 `components/`，页面布局 `views/`，数据/常量在 `constants.ts`、类型在 `types.ts`，链下签名工具在 `services/`，Prisma schema/migrations 在 `prisma/`，API 路由在 `app/api/dex/*`。
 - 样式主要通过 JSX 内的 Tailwind 风格类名；全局样式放在 `app/globals.css`。
 
 ## Build, Test, and Development Commands
@@ -24,8 +24,8 @@
   - 页面可启动
   - `/trade/[market]` 与 `/wrap` 可正常打开
   - 7702 钱包接入后，权限检查符合 `bytecode + registry.isEntitled + wallet.isAppEnabled`
-  - 挂单可生成并 POST 到 `/api/peerdex/orders`
-  - `GET /api/peerdex/orders`、`GET /api/peerdex/sync` 可正常返回
+  - 挂单可生成并 POST 到 `/api/dex/orders`
+  - `GET /api/dex/orders`、`GET /api/dex/sync` 可正常返回
   - 无控制台报错
 
 ## Commit & Pull Request Guidelines

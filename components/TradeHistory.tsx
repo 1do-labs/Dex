@@ -5,15 +5,15 @@ import { Market, Token } from '../types';
 import { RUNTIME_CONFIG } from '../runtimeConfig';
 import {
   APP_RUNTIME_ABI,
-  ensurePeerDexRuntimeAccess,
+  ensureDexRuntimeAccess,
   type Eip1193Provider,
 } from '../runtime';
 import {
-  buildPeerDexContractOrder,
-} from '../lib/peerdexOrder';
-import { PEER_DEX_ABI } from '../lib/peerdexAbi';
+  buildDexContractOrder,
+} from '../lib/dexOrder';
+import { DEX_ABI } from '../lib/dexAbi';
 import { compactUiText } from '../uiFeedback';
-import { enqueuePeerDexReceiptSync, syncPeerDexReceipt } from '../receiptSync';
+import { enqueueDexReceiptSync, syncDexReceipt } from '../receiptSync';
 
 const EXPLORER_BASE =
   RUNTIME_CONFIG.CHAIN_ID === 11155111
@@ -151,9 +151,9 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
       setActionError('Missing order details');
       return;
     }
-    if (!RUNTIME_CONFIG.CONTRACTS.peerDex || RUNTIME_CONFIG.CONTRACTS.peerDex === '0x0000000000000000000000000000000000000000') {
+    if (!RUNTIME_CONFIG.CONTRACTS.dex || RUNTIME_CONFIG.CONTRACTS.dex === '0x0000000000000000000000000000000000000000') {
       setActionTxHash(null);
-      setActionError('PeerDex configuration missing');
+      setActionError('Dex configuration missing');
       return;
     }
     if (!publicClient) {
@@ -169,14 +169,14 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
       setActionError('Not the order owner');
       return;
     }
-    const makerAccess = await ensurePeerDexRuntimeAccess({
+    const makerAccess = await ensureDexRuntimeAccess({
       wallet: getAddress(account),
       provider,
       publicClient: publicClient ?? undefined,
     });
     if (!makerAccess.ok) {
       setActionTxHash(null);
-      setActionError(makerAccess.reason || 'PeerDex not available on this wallet');
+      setActionError(makerAccess.reason || 'Dex not available on this wallet');
       return;
     }
 
@@ -184,7 +184,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
     setActionTxHash(null);
     setCancelingId(row.id);
     try {
-      const contractOrder = buildPeerDexContractOrder({
+      const contractOrder = buildDexContractOrder({
         tokenIn: getAddress(row.raw.tokenIn),
         tokenOut: getAddress(row.raw.tokenOut),
         amountIn: BigInt(row.raw.amountIn),
@@ -197,21 +197,21 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
       switch (contractOrder.kind) {
         case 'token_for_token':
           cancelData = encodeFunctionData({
-            abi: PEER_DEX_ABI,
+            abi: DEX_ABI,
             functionName: 'cancelSignedTokenForTokenOrder',
             args: [contractOrder.order],
           });
           break;
         case 'native_for_token':
           cancelData = encodeFunctionData({
-            abi: PEER_DEX_ABI,
+            abi: DEX_ABI,
             functionName: 'cancelSignedNativeForTokenOrder',
             args: [contractOrder.order],
           });
           break;
         case 'token_for_native':
           cancelData = encodeFunctionData({
-            abi: PEER_DEX_ABI,
+            abi: DEX_ABI,
             functionName: 'cancelSignedTokenForNativeOrder',
             args: [contractOrder.order],
           });
@@ -224,9 +224,9 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
         abi: APP_RUNTIME_ABI,
         chainId: chainId ?? RUNTIME_CONFIG.CHAIN_ID,
         functionName: 'executeRuntimeApp',
-        args: [RUNTIME_CONFIG.CONTRACTS.peerDex, cancelData],
+        args: [RUNTIME_CONFIG.CONTRACTS.dex, cancelData],
       } as any);
-      enqueuePeerDexReceiptSync(txHash as `0x${string}`);
+      enqueueDexReceiptSync(txHash as `0x${string}`);
 
       const receipt = await publicClient.waitForTransactionReceipt({
         hash: txHash as `0x${string}`,
@@ -234,7 +234,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
       setActionTxHash(txHash as `0x${string}`);
 
       try {
-        await syncPeerDexReceipt({ txHash: receipt.transactionHash });
+        await syncDexReceipt({ txHash: receipt.transactionHash });
       } catch (syncError) {
         console.error(syncError);
       }
@@ -268,7 +268,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
         const baseOrigin =
           typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
         const ordersBaseUrl = new URL(RUNTIME_CONFIG.OFFCHAIN_API, baseOrigin);
-        const tradesBaseUrl = new URL('/api/peerdex/trades', baseOrigin);
+        const tradesBaseUrl = new URL('/api/dex/trades', baseOrigin);
 
         const buildUrl = (baseUrl: URL) => {
           const url = new URL(baseUrl.toString());
@@ -284,8 +284,8 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
           } else {
             url.searchParams.set('maker', maker);
           }
-          if (RUNTIME_CONFIG.CONTRACTS.peerDex && RUNTIME_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000') {
-            url.searchParams.set('logic', RUNTIME_CONFIG.CONTRACTS.peerDex);
+          if (RUNTIME_CONFIG.CONTRACTS.dex && RUNTIME_CONFIG.CONTRACTS.dex !== '0x0000000000000000000000000000000000000000') {
+            url.searchParams.set('logic', RUNTIME_CONFIG.CONTRACTS.dex);
           }
           url.searchParams.set('pairTokenA', getAddress(baseToken.address!));
           url.searchParams.set('pairTokenB', getAddress(quoteToken.address!));

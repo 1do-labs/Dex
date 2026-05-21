@@ -81,10 +81,10 @@ export function useMarketOrders({
         url.searchParams.set('status', 'open');
         url.searchParams.set('chainId', String(RUNTIME_CONFIG.CHAIN_ID));
         if (
-          RUNTIME_CONFIG.CONTRACTS.peerDex &&
-          RUNTIME_CONFIG.CONTRACTS.peerDex !== '0x0000000000000000000000000000000000000000'
+          RUNTIME_CONFIG.CONTRACTS.dex &&
+          RUNTIME_CONFIG.CONTRACTS.dex !== '0x0000000000000000000000000000000000000000'
         ) {
-          url.searchParams.set('logic', RUNTIME_CONFIG.CONTRACTS.peerDex);
+          url.searchParams.set('logic', RUNTIME_CONFIG.CONTRACTS.dex);
         }
         url.searchParams.set('pairTokenA', getAddress(baseToken.address));
         url.searchParams.set('pairTokenB', getAddress(quoteToken.address));

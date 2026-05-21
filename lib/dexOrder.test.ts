@@ -3,43 +3,43 @@ import { getAddress } from 'viem';
 
 import {
   ZERO_ADDRESS,
-  buildPeerDexContractOrder,
-  buildPeerDexTypedData,
-  getPeerDexCancelFunctionName,
-  getPeerDexFillFunctionName,
-  getPeerDexOrderKind,
-  hashPeerDexOrder,
-} from './peerdexOrder';
+  buildDexContractOrder,
+  buildDexTypedData,
+  getDexCancelFunctionName,
+  getDexFillFunctionName,
+  getDexOrderKind,
+  hashDexOrder,
+} from './dexOrder';
 
 const MAKER = getAddress('0xe6538f3931543d1561d0495d0f4a35f63e4cff67');
 const USDC = getAddress('0x9d4b951592c31dc042efdc4e1f8ae00718b96fe1');
 const USDT = getAddress('0xdd7468f993c52fcf43cef80c9a4e042de4920f2d');
 
-describe('peerdexOrder', () => {
+describe('dexOrder', () => {
   it('classifies the three supported order kinds', () => {
-    expect(getPeerDexOrderKind(USDC, USDT)).toBe('token_for_token');
-    expect(getPeerDexOrderKind(ZERO_ADDRESS, USDT)).toBe('native_for_token');
-    expect(getPeerDexOrderKind(USDT, ZERO_ADDRESS)).toBe('token_for_native');
+    expect(getDexOrderKind(USDC, USDT)).toBe('token_for_token');
+    expect(getDexOrderKind(ZERO_ADDRESS, USDT)).toBe('native_for_token');
+    expect(getDexOrderKind(USDT, ZERO_ADDRESS)).toBe('token_for_native');
   });
 
   it('rejects native/native orders', () => {
-    expect(() => getPeerDexOrderKind(ZERO_ADDRESS, ZERO_ADDRESS)).toThrow(
-      'PeerDex does not support native/native orders',
+    expect(() => getDexOrderKind(ZERO_ADDRESS, ZERO_ADDRESS)).toThrow(
+      'Dex does not support native/native orders',
     );
   });
 
   it('maps fill and cancel selectors to the specialized contract entrypoints', () => {
-    expect(getPeerDexFillFunctionName('token_for_token')).toBe('fillSignedTokenForTokenOrderAsBuyer');
-    expect(getPeerDexFillFunctionName('native_for_token')).toBe('fillSignedNativeForTokenOrderAsBuyer');
-    expect(getPeerDexFillFunctionName('token_for_native')).toBe('fillSignedTokenForNativeOrderAsBuyer');
+    expect(getDexFillFunctionName('token_for_token')).toBe('fillSignedTokenForTokenOrderAsBuyer');
+    expect(getDexFillFunctionName('native_for_token')).toBe('fillSignedNativeForTokenOrderAsBuyer');
+    expect(getDexFillFunctionName('token_for_native')).toBe('fillSignedTokenForNativeOrderAsBuyer');
 
-    expect(getPeerDexCancelFunctionName('token_for_token')).toBe('cancelSignedTokenForTokenOrder');
-    expect(getPeerDexCancelFunctionName('native_for_token')).toBe('cancelSignedNativeForTokenOrder');
-    expect(getPeerDexCancelFunctionName('token_for_native')).toBe('cancelSignedTokenForNativeOrder');
+    expect(getDexCancelFunctionName('token_for_token')).toBe('cancelSignedTokenForTokenOrder');
+    expect(getDexCancelFunctionName('native_for_token')).toBe('cancelSignedNativeForTokenOrder');
+    expect(getDexCancelFunctionName('token_for_native')).toBe('cancelSignedTokenForNativeOrder');
   });
 
   it('builds the current token/native contract order shape', () => {
-    const contractOrder = buildPeerDexContractOrder({
+    const contractOrder = buildDexContractOrder({
       tokenIn: USDT,
       tokenOut: ZERO_ADDRESS,
       amountIn: 1_000_000n,
@@ -59,7 +59,7 @@ describe('peerdexOrder', () => {
   });
 
   it('hashes orders against the maker wallet domain', () => {
-    const typed = buildPeerDexTypedData({
+    const typed = buildDexTypedData({
       maker: MAKER,
       chainId: 11155111,
       tokenIn: USDC,
@@ -71,8 +71,9 @@ describe('peerdexOrder', () => {
     });
 
     expect(typed.domain.verifyingContract).toBe(MAKER);
+    expect(typed.domain.name).toBe('Dex Order on 1Do');
     expect(typed.primaryType).toBe('TokenForTokenOrder');
-    expect(hashPeerDexOrder({
+    expect(hashDexOrder({
       maker: MAKER,
       chainId: 11155111,
       tokenIn: USDC,
@@ -81,6 +82,6 @@ describe('peerdexOrder', () => {
       amountOut: 3_000_000n,
       expiry: 1_900_000_000n,
       nonce: 42n,
-    })).toBe('0x0e8017ac6ce4aa018060b73de9668b2537ab1c35e6ff2663141978356307ea67');
+    })).toBe('0x27a2207fa7bbffe956414c16e8824d5cf96e9b427f466b7912a575be1fc49f30');
   });
 });

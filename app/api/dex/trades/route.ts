@@ -7,7 +7,7 @@ import {
   buildPairFilters,
   mapTradeToApi,
   normalizeAddress,
-} from '@/server/peerdex-order-store';
+} from '@/server/dex-order-store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

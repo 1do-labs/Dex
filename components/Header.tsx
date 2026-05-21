@@ -20,7 +20,7 @@ const Header: React.FC = () => {
              <div className="absolute bottom-0 right-0 w-1/3 h-1/3 bg-white"></div>
           </div>
           <h1 className="text-xl sm:text-3xl font-black text-white tracking-wider drop-shadow-[0_2px_0_rgba(0,0,0,0.5)] group-hover:text-peer-cyan transition-colors">
-            PEER<span className="text-peer-cyan group-hover:text-white">DEX</span>
+            Dex
           </h1>
         </Link>
 

@@ -28,19 +28,19 @@ const loadEnvFile = (filename) => {
 
 const resolveLogic = () => {
   const raw =
-    process.env.PEERDEX_LOGIC || process.env.NEXT_PUBLIC_PEERDEX_LOGIC || '';
+    process.env.DEX_LOGIC || process.env.NEXT_PUBLIC_DEX_LOGIC || '';
   if (!raw) return null;
   return raw.startsWith('0x') ? raw : `0x${raw}`;
 };
 
 const main = async () => {
-  if (!process.env.PEERDEX_LOGIC && !process.env.NEXT_PUBLIC_PEERDEX_LOGIC) {
+  if (!process.env.DEX_LOGIC && !process.env.NEXT_PUBLIC_DEX_LOGIC) {
     loadEnvFile('.env.local');
     loadEnvFile('.env');
   }
   const logic = resolveLogic();
   if (!logic) {
-    throw new Error('Missing PEERDEX_LOGIC or NEXT_PUBLIC_PEERDEX_LOGIC');
+    throw new Error('Missing DEX_LOGIC or NEXT_PUBLIC_DEX_LOGIC');
   }
 
   const result = await prisma.order.updateMany({

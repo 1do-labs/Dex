@@ -8,7 +8,7 @@ import {
   applyOrderCancellation,
   applyOrderFill,
   normalizeAddress,
-} from '@/server/peerdex-order-store';
+} from '@/server/dex-order-store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -180,7 +180,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid txHash' }, { status: 400 });
     }
 
-    const logicRaw = body.logic ?? RUNTIME_CONFIG.CONTRACTS.peerDex ?? '';
+    const logicRaw = body.logic ?? RUNTIME_CONFIG.CONTRACTS.dex ?? '';
     const logic = logicRaw && isAddress(logicRaw) ? normalizeAddress(logicRaw) : null;
     const { counts, receipt } = await syncReceipt(chainId, txHashRaw as `0x${string}`, logic);
 
@@ -193,7 +193,7 @@ export async function POST(req: NextRequest) {
       counts,
     });
   } catch (error: any) {
-    console.error('[api/peerdex/sync] POST error', error);
+    console.error('[api/dex/sync] POST error', error);
     const message = getPrismaSchemaMismatchMessage(error) || error?.message || 'Server error';
     return NextResponse.json({ error: message }, { status: 500 });
   }
@@ -207,7 +207,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid chainId' }, { status: 400 });
     }
 
-    const logicRaw = searchParams.get('logic') || RUNTIME_CONFIG.CONTRACTS.peerDex || '';
+    const logicRaw = searchParams.get('logic') || RUNTIME_CONFIG.CONTRACTS.dex || '';
     const logic = logicRaw && isAddress(logicRaw) ? normalizeAddress(logicRaw) : null;
 
     const client = getChainClient(chainId);
@@ -219,17 +219,17 @@ export async function GET(req: NextRequest) {
     const fromBlockParam = searchParams.get('fromBlock');
 
     let fromBlock: bigint;
-    const stateId = logic ? `peerdex:${chainId}:${logic}` : `peerdex:${chainId}:any`;
+    const stateId = logic ? `dex:${chainId}:${logic}` : `dex:${chainId}:any`;
     if (fromBlockParam) {
       fromBlock = BigInt(fromBlockParam);
     } else {
       const state = await prisma.syncState.findUnique({ where: { id: stateId } });
       if (state) {
         fromBlock = state.lastBlock + 1n;
-      } else if (process.env.PEERDEX_SYNC_FROM_BLOCK) {
-        fromBlock = BigInt(process.env.PEERDEX_SYNC_FROM_BLOCK);
+      } else if (process.env.DEX_SYNC_FROM_BLOCK) {
+        fromBlock = BigInt(process.env.DEX_SYNC_FROM_BLOCK);
       } else {
-        const lookback = BigInt(parsePositiveInt(process.env.PEERDEX_SYNC_LOOKBACK || '', 10000));
+        const lookback = BigInt(parsePositiveInt(process.env.DEX_SYNC_LOOKBACK || '', 10000));
         fromBlock = latestBlock > lookback ? latestBlock - lookback + 1n : 0n;
       }
     }
@@ -345,7 +345,7 @@ export async function GET(req: NextRequest) {
       counts,
     });
   } catch (error: any) {
-    console.error('[api/peerdex/sync] GET error', error);
+    console.error('[api/dex/sync] GET error', error);
     const message = getPrismaSchemaMismatchMessage(error) || error?.message || 'Server error';
     return NextResponse.json({ error: message }, { status: 500 });
   }

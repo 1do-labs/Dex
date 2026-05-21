@@ -9,7 +9,7 @@ import {
 } from 'viem';
 import type { PublicClient } from 'viem';
 import type { Eip1193Provider } from '../runtime';
-import { ZERO_ADDRESS } from '../lib/peerdexOrder';
+import { ZERO_ADDRESS } from '../lib/dexOrder';
 
 type BalanceData = {
   value: bigint;

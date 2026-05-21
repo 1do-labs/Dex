@@ -1,6 +1,6 @@
 import { RUNTIME_CONFIG } from './runtimeConfig';
 
-type SyncPeerDexReceiptParams = {
+type SyncDexReceiptParams = {
   txHash: `0x${string}`;
 };
 
@@ -10,9 +10,9 @@ type PendingSyncRecord = {
   attempts: number;
 };
 
-const PENDING_SYNC_KEY = 'peerdex.pendingReceiptSyncs';
+const PENDING_SYNC_KEY = 'dex.pendingReceiptSyncs';
 const MAX_SYNC_ATTEMPTS = 6;
-const PENDING_SYNC_EVENT = 'peerdex:pending-receipt-syncs';
+const PENDING_SYNC_EVENT = 'dex:pending-receipt-syncs';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -66,13 +66,13 @@ const writePendingSyncs = (records: PendingSyncRecord[]) => {
   emitPendingSyncsChanged(records.length);
 };
 
-export const pendingPeerDexReceiptSyncEvent = PENDING_SYNC_EVENT;
+export const pendingDexReceiptSyncEvent = PENDING_SYNC_EVENT;
 
-export function getPendingPeerDexReceiptSyncCount() {
+export function getPendingDexReceiptSyncCount() {
   return readPendingSyncs().length;
 }
 
-export function enqueuePeerDexReceiptSync(txHash: `0x${string}`) {
+export function enqueueDexReceiptSync(txHash: `0x${string}`) {
   if (!isClient()) return;
   const normalized = normalizeTxHash(txHash);
   const existing = readPendingSyncs();
@@ -87,21 +87,21 @@ export function enqueuePeerDexReceiptSync(txHash: `0x${string}`) {
   writePendingSyncs(existing);
 }
 
-export function clearPeerDexReceiptSync(txHash: `0x${string}`) {
+export function clearDexReceiptSync(txHash: `0x${string}`) {
   if (!isClient()) return;
   const normalized = normalizeTxHash(txHash);
   writePendingSyncs(readPendingSyncs().filter((item) => item.txHash !== normalized));
 }
 
 async function postReceiptSync(txHash: `0x${string}`) {
-  const response = await fetch('/api/peerdex/sync', {
+  const response = await fetch('/api/dex/sync', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
       chainId: RUNTIME_CONFIG.CHAIN_ID,
-      logic: RUNTIME_CONFIG.CONTRACTS.peerDex,
+      logic: RUNTIME_CONFIG.CONTRACTS.dex,
       txHash,
     }),
     cache: 'no-store',
@@ -113,19 +113,19 @@ async function postReceiptSync(txHash: `0x${string}`) {
   }
 }
 
-export async function syncPeerDexReceipt({ txHash }: SyncPeerDexReceiptParams) {
+export async function syncDexReceipt({ txHash }: SyncDexReceiptParams) {
   if (!isClient()) {
     return;
   }
 
   const normalized = normalizeTxHash(txHash);
-  enqueuePeerDexReceiptSync(normalized);
+  enqueueDexReceiptSync(normalized);
 
   let lastError: unknown = null;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       await postReceiptSync(normalized);
-      clearPeerDexReceiptSync(normalized);
+      clearDexReceiptSync(normalized);
       return;
     } catch (error) {
       lastError = error;
@@ -136,7 +136,7 @@ export async function syncPeerDexReceipt({ txHash }: SyncPeerDexReceiptParams) {
   throw lastError instanceof Error ? lastError : new Error('Failed to sync receipt');
 }
 
-export async function drainPendingPeerDexReceiptSyncs() {
+export async function drainPendingDexReceiptSyncs() {
   if (!isClient()) return false;
 
   const pending = readPendingSyncs();
