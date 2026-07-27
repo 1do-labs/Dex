@@ -17,13 +17,15 @@
 - Keep 2-space indentation, existing semicolon style, and reuse the current utility class patterns for consistent visuals.
 - 当前设计默认对齐 1do 7702 账户模型，不要再引入旧 factory / SCW / predicted wallet 语义。
 - 当前订单模型是 full-fill-only：支持 `token/token`、`native/token`、`token/native` 三类 intent；`maker` 在签名域的 `verifyingContract` 上，不在订单 struct 内。
+- 多链支持必须走 `deployedChains.ts` 的已部署链 registry。只把已经部署 1Do 智能账户合约、Registry 和 Dex 的链加入 registry；wagmi/RainbowKit、订单查询、签名 chainId、交易历史和 receipt sync 都应使用当前钱包链，未连接时才回退 `RUNTIME_CONFIG.CHAIN_ID`。
+- 合约地址按确定性部署的 canonical 地址作为默认值，必要时用 `NEXT_PUBLIC_*` 显式覆盖。不要为新链写死单独地址分支；如果新链没有部署完成，不要只靠前端配置暴露该链。
 
 ## Testing Guidelines
 - 当前无自动化测试；新增复杂逻辑时可按需添加 Vitest/RTL（`*.test.tsx`）或保证手动验证。
 - 最低手测：
   - 页面可启动
   - `/trade/[market]` 与 `/wrap` 可正常打开
-  - 7702 钱包接入后，权限检查符合 `bytecode + registry.isEntitled + wallet.isAppEnabled`
+  - 7702 钱包接入后，权限检查符合 `bytecode + registry.isAppAllowed + wallet.isAppEnabled`
   - 挂单可生成并 POST 到 `/api/dex/orders`
   - `GET /api/dex/orders`、`GET /api/dex/sync` 可正常返回
   - 无控制台报错
@@ -34,4 +36,5 @@
 
 ## Security & Configuration Notes
 - 环境变量采用 1do-core 同名 `NEXT_PUBLIC_*`；敏感信息（如私钥）禁止提交。链下签名/链上交互需处理异常并避免日志暴露敏感数据。
+- `NEXT_PUBLIC_DEPLOYED_CHAINS_JSON` 可扩展任意已部署链，默认包含 Sepolia 与 Base Sepolia。Registry 代理本身也应由部署体系确定性部署，避免多链地址漂移。
 - Alchemy 免费档 `eth_getLogs` 有 block range 与吞吐限制；同步逻辑依赖 `ALCHEMY_LOGS_MAX_BLOCKS` 分块拉取。

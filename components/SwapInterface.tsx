@@ -79,8 +79,9 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   const [reverseExpiryTimestamp, setReverseExpiryTimestamp] = useState<number | null>(null);
   const [reverseExpiryDeadlineInput, setReverseExpiryDeadlineInput] = useState<string>('');
   const [reverseExpiryError, setReverseExpiryError] = useState<string | null>(null);
-  const { address: account, connector } = useAccount();
+  const { address: account, chainId, connector } = useAccount();
   const publicClient = usePublicClient();
+  const activeChainId = chainId ?? publicClient?.chain?.id ?? RUNTIME_CONFIG.CHAIN_ID;
   const payBalanceQuery = useWalletBalance({
     account,
     tokenAddress: payToken.address,
@@ -363,7 +364,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
         amountOut,
         expiry,
         nonce,
-        chainId: BigInt(RUNTIME_CONFIG.CHAIN_ID),
+        chainId: BigInt(activeChainId),
         ownerProvider,
       });
 
@@ -378,7 +379,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
           nonce: nonce.toString(),
         },
         signature,
-        chainId: RUNTIME_CONFIG.CHAIN_ID,
+        chainId: activeChainId,
         logic: RUNTIME_CONFIG.CONTRACTS.dex,
       };
 

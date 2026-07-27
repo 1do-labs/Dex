@@ -40,12 +40,9 @@ export const ACCOUNT_APP_VIEW_ABI = [
 export const REGISTRY_APP_VIEW_ABI = [
   {
     type: 'function',
-    name: 'isEntitled',
+    name: 'isAppAllowed',
     stateMutability: 'view',
-    inputs: [
-      { name: 'account', type: 'address' },
-      { name: 'logic', type: 'address' },
-    ],
+    inputs: [{ name: 'logic', type: 'address' }],
     outputs: [{ name: '', type: 'bool' }],
   },
 ] as const;
@@ -307,8 +304,8 @@ export const ensureDexRuntimeAccess = async (params: {
         publicClient: params.publicClient,
         address: registry,
         abi: REGISTRY_APP_VIEW_ABI,
-        functionName: 'isEntitled',
-        args: [ZERO_ADDRESS, dexLogic],
+        functionName: 'isAppAllowed',
+        args: [dexLogic],
       }),
       readContractWithProvider({
         provider: params.provider,

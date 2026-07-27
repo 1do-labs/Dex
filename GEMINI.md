@@ -31,20 +31,22 @@ The project follows a standard Next.js App Router structure with specific folder
 - **`app/api/dex/*`**: Order ingest, history, sync, and webhook handlers.
 - **`constants.ts`**: application constants.
 - **`types.ts`**: Centralized TypeScript definitions.
-- **`runtimeConfig.ts`**: Configuration for current Sepolia contracts and RPC endpoints.
-- **`web3.ts`**: wagmi config.
+- **`deployedChains.ts`**: deployed-chain registry for chains where the 1Do runtime contracts exist.
+- **`runtimeConfig.ts`**: deterministic contract defaults plus selected deployed-chain runtime config.
+- **`web3.ts`**: wagmi config built from the deployed-chain registry.
 
 ## Key Configuration (`runtimeConfig.ts`)
 
-This file handles environment-specific settings, primarily targeting the **Sepolia** testnet.
+Runtime config is selected from the deployed-chain registry. Sepolia and Base Sepolia are registered by default, and additional chains can be supplied through `NEXT_PUBLIC_DEPLOYED_CHAINS_JSON`.
 
-- **RPC_URL**: Defaults to Alchemy Sepolia or uses `NEXT_PUBLIC_SEPOLIA_RPC_URL`.
+- **RPC_URL**: Uses the selected deployed chain's RPC URL.
 - **Contracts**: Contains addresses for:
     - `AccountImplementation`
     - `LogicRegistry`
     - `Dex`
     - Test tokens (`TestUSDC`, `TestUSDT`, `TestWETH`)
-- **Environment Variables**: Prefixed with `NEXT_PUBLIC_` or `VITE_`; server-side sync also uses Alchemy and Prisma env vars.
+- **Environment Variables**: Prefixed with `NEXT_PUBLIC_` or `VITE_`; server-side sync also uses Prisma env vars and the same deployed-chain RPC config.
+- **Multi-chain rule**: Only chains where 1Do smart account contracts are deployed should be listed. Order books, signatures, trade history, and receipt sync are isolated by the active chain ID.
 
 ## Current Runtime Model
 
@@ -52,7 +54,7 @@ This file handles environment-specific settings, primarily targeting the **Sepol
 - No in-app smart-wallet creation flow exists anymore.
 - Dex availability is determined by:
   - wallet bytecode exists
-  - `LogicRegistry.isEntitled(address(0), Dex)` returns true
+  - `LogicRegistry.isAppAllowed(Dex)` returns true
   - `wallet.isAppEnabled(Dex)` returns true
 - Trade settlement is executed through the wallet runtime.
 

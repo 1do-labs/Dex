@@ -14,13 +14,7 @@ import {
 import { DEX_ABI } from '../lib/dexAbi';
 import { compactUiText } from '../uiFeedback';
 import { enqueueDexReceiptSync, syncDexReceipt } from '../receiptSync';
-
-const EXPLORER_BASE =
-  RUNTIME_CONFIG.CHAIN_ID === 11155111
-    ? 'https://sepolia.etherscan.io'
-    : RUNTIME_CONFIG.CHAIN_ID === 1
-      ? 'https://etherscan.io'
-      : null;
+import { getExplorerBaseUrl } from '../deployedChains';
 
 type HistoryItem = {
   id: string;
@@ -92,6 +86,8 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
   const { address: account, chainId, connector } = useAccount();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
+  const activeChainId = chainId ?? publicClient?.chain?.id ?? RUNTIME_CONFIG.CHAIN_ID;
+  const explorerBase = getExplorerBaseUrl(activeChainId);
   const [isHydrated, setIsHydrated] = useState(false);
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -222,11 +218,11 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
         account: getAddress(account),
         address: getAddress(account),
         abi: APP_RUNTIME_ABI,
-        chainId: chainId ?? RUNTIME_CONFIG.CHAIN_ID,
+        chainId: activeChainId,
         functionName: 'executeRuntimeApp',
         args: [RUNTIME_CONFIG.CONTRACTS.dex, cancelData],
       } as any);
-      enqueueDexReceiptSync(txHash as `0x${string}`);
+      enqueueDexReceiptSync(txHash as `0x${string}`, activeChainId);
 
       const receipt = await publicClient.waitForTransactionReceipt({
         hash: txHash as `0x${string}`,
@@ -234,7 +230,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
       setActionTxHash(txHash as `0x${string}`);
 
       try {
-        await syncDexReceipt({ txHash: receipt.transactionHash });
+        await syncDexReceipt({ txHash: receipt.transactionHash, chainId: activeChainId });
       } catch (syncError) {
         console.error(syncError);
       }
@@ -278,7 +274,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
           if (includeExpired && mode === 'orders') {
             url.searchParams.set('includeExpired', '1');
           }
-          url.searchParams.set('chainId', String(RUNTIME_CONFIG.CHAIN_ID));
+          url.searchParams.set('chainId', String(activeChainId));
           if (mode === 'trades') {
             url.searchParams.set('participant', maker);
           } else {
@@ -488,7 +484,7 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
     return () => {
       controller.abort();
     };
-  }, [account, baseAddr, quoteAddr, baseDecimals, quoteDecimals, refreshTrigger, status, includeExpired, mode]);
+  }, [account, baseAddr, quoteAddr, baseDecimals, quoteDecimals, refreshTrigger, status, includeExpired, mode, activeChainId]);
 
   const rows = items;
 
@@ -530,11 +526,11 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
             {actionError && (
               <div className="mx-auto max-w-[240px] break-words text-center text-peer-pink text-[10px] py-2">{compactUiText(actionError, 120)}</div>
             )}
-            {!actionError && actionTxHash && EXPLORER_BASE ? (
+            {!actionError && actionTxHash && explorerBase ? (
               <div className="mx-auto flex max-w-[240px] justify-center py-2">
                 <button
                   type="button"
-                  onClick={() => window.open(`${EXPLORER_BASE}/tx/${actionTxHash}`, '_blank', 'noopener,noreferrer')}
+                  onClick={() => window.open(`${explorerBase}/tx/${actionTxHash}`, '_blank', 'noopener,noreferrer')}
                   className="rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-widest text-indigo-900 hover:bg-indigo-100"
                 >
                   View
@@ -575,10 +571,10 @@ const TradeHistory: React.FC<TradeHistoryProps> = ({
                           {row.role}
                         </span>
                       )}
-                      {mode === 'trades' && row.txHash && EXPLORER_BASE ? (
+                      {mode === 'trades' && row.txHash && explorerBase ? (
                         <button
                           type="button"
-                          onClick={() => window.open(`${EXPLORER_BASE}/tx/${row.txHash}`, '_blank', 'noopener,noreferrer')}
+                          onClick={() => window.open(`${explorerBase}/tx/${row.txHash}`, '_blank', 'noopener,noreferrer')}
                           className="px-1.5 py-0.5 rounded border border-indigo-600 text-[9px] font-black uppercase tracking-wider text-indigo-200 hover:bg-indigo-800/60"
                         >
                           View

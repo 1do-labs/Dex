@@ -2,10 +2,12 @@ import { RUNTIME_CONFIG } from './runtimeConfig';
 
 type SyncDexReceiptParams = {
   txHash: `0x${string}`;
+  chainId?: number;
 };
 
 type PendingSyncRecord = {
   txHash: `0x${string}`;
+  chainId: number;
   queuedAt: number;
   attempts: number;
 };
@@ -33,11 +35,13 @@ const readPendingSyncs = (): PendingSyncRecord[] => {
         (item): item is PendingSyncRecord =>
           item &&
           typeof item.txHash === 'string' &&
+          (typeof item.chainId === 'number' || item.chainId === undefined) &&
           typeof item.queuedAt === 'number' &&
           typeof item.attempts === 'number',
       )
       .map((item) => ({
         txHash: normalizeTxHash(item.txHash),
+        chainId: Number(item.chainId ?? RUNTIME_CONFIG.CHAIN_ID),
         queuedAt: item.queuedAt,
         attempts: item.attempts,
       }));
@@ -72,35 +76,36 @@ export function getPendingDexReceiptSyncCount() {
   return readPendingSyncs().length;
 }
 
-export function enqueueDexReceiptSync(txHash: `0x${string}`) {
+export function enqueueDexReceiptSync(txHash: `0x${string}`, chainId = RUNTIME_CONFIG.CHAIN_ID) {
   if (!isClient()) return;
   const normalized = normalizeTxHash(txHash);
   const existing = readPendingSyncs();
-  if (existing.some((item) => item.txHash === normalized)) {
+  if (existing.some((item) => item.txHash === normalized && item.chainId === chainId)) {
     return;
   }
   existing.push({
     txHash: normalized,
+    chainId,
     queuedAt: Date.now(),
     attempts: 0,
   });
   writePendingSyncs(existing);
 }
 
-export function clearDexReceiptSync(txHash: `0x${string}`) {
+export function clearDexReceiptSync(txHash: `0x${string}`, chainId = RUNTIME_CONFIG.CHAIN_ID) {
   if (!isClient()) return;
   const normalized = normalizeTxHash(txHash);
-  writePendingSyncs(readPendingSyncs().filter((item) => item.txHash !== normalized));
+  writePendingSyncs(readPendingSyncs().filter((item) => item.txHash !== normalized || item.chainId !== chainId));
 }
 
-async function postReceiptSync(txHash: `0x${string}`) {
+async function postReceiptSync(txHash: `0x${string}`, chainId = RUNTIME_CONFIG.CHAIN_ID) {
   const response = await fetch('/api/dex/sync', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      chainId: RUNTIME_CONFIG.CHAIN_ID,
+      chainId,
       logic: RUNTIME_CONFIG.CONTRACTS.dex,
       txHash,
     }),
@@ -113,19 +118,19 @@ async function postReceiptSync(txHash: `0x${string}`) {
   }
 }
 
-export async function syncDexReceipt({ txHash }: SyncDexReceiptParams) {
+export async function syncDexReceipt({ txHash, chainId = RUNTIME_CONFIG.CHAIN_ID }: SyncDexReceiptParams) {
   if (!isClient()) {
     return;
   }
 
   const normalized = normalizeTxHash(txHash);
-  enqueueDexReceiptSync(normalized);
+  enqueueDexReceiptSync(normalized, chainId);
 
   let lastError: unknown = null;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      await postReceiptSync(normalized);
-      clearDexReceiptSync(normalized);
+      await postReceiptSync(normalized, chainId);
+      clearDexReceiptSync(normalized, chainId);
       return;
     } catch (error) {
       lastError = error;
@@ -146,7 +151,7 @@ export async function drainPendingDexReceiptSyncs() {
   const next: PendingSyncRecord[] = [];
   for (const record of pending) {
     try {
-      await postReceiptSync(record.txHash);
+      await postReceiptSync(record.txHash, record.chainId);
       changed = true;
     } catch {
       const attempts = record.attempts + 1;

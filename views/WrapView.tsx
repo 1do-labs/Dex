@@ -8,14 +8,9 @@ import Card from '../components/Card';
 import { RUNTIME_CONFIG } from '../runtimeConfig';
 import { compactUiText } from '../uiFeedback';
 import { useWalletBalance } from '../hooks/useWalletBalance';
+import { getExplorerBaseUrl } from '../deployedChains';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
-const EXPLORER_BASE =
-  RUNTIME_CONFIG.CHAIN_ID === 11155111
-    ? 'https://sepolia.etherscan.io'
-    : RUNTIME_CONFIG.CHAIN_ID === 1
-      ? 'https://etherscan.io'
-      : null;
 
 const WETH_ABI = [
   {
@@ -52,6 +47,8 @@ const WrapView: React.FC = () => {
   const { address: account, chainId, isConnected, connector } = useAccount();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
+  const activeChainId = chainId ?? publicClient?.chain?.id ?? RUNTIME_CONFIG.CHAIN_ID;
+  const explorerBase = getExplorerBaseUrl(activeChainId);
   const [mounted, setMounted] = useState(false);
   const [mode, setMode] = useState<'wrap' | 'unwrap'>('wrap');
   const [amount, setAmount] = useState('');
@@ -164,7 +161,7 @@ const WrapView: React.FC = () => {
         account: normalizedAccount,
         address: wethAddress,
         abi: WETH_ABI,
-        chainId: chainId ?? RUNTIME_CONFIG.CHAIN_ID,
+        chainId: activeChainId,
         functionName: mode === 'wrap' ? 'deposit' : 'withdraw',
         args: mode === 'wrap' ? [] : [parsedAmountWei],
         value: mode === 'wrap' ? parsedAmountWei : undefined,
@@ -304,10 +301,10 @@ const WrapView: React.FC = () => {
                   >
                     {compactUiText(status.text, 140)}
                   </div>
-                  {status.txHash && EXPLORER_BASE ? (
+                  {status.txHash && explorerBase ? (
                     <button
                       type="button"
-                      onClick={() => window.open(`${EXPLORER_BASE}/tx/${status.txHash}`, '_blank', 'noopener,noreferrer')}
+                      onClick={() => window.open(`${explorerBase}/tx/${status.txHash}`, '_blank', 'noopener,noreferrer')}
                       className="shrink-0 rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-widest text-indigo-900 hover:bg-indigo-100"
                     >
                       View

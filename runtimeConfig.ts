@@ -1,26 +1,26 @@
+import {
+  DEFAULT_DEPLOYED_CHAIN,
+  getDeployedChain,
+  isDeployedChainId,
+  readPublicEnv,
+} from './deployedChains';
+
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
-const sepoliaDeployments = {
-  chainId: 11155111,
+const deterministicDeployments = {
   contracts: {
-    AccountImplementation: '0x69d2927735c3E57c512177B32e216431B1Aba1fF',
-    LogicRegistry: '0xfBCBEA83d7F6668Be4bbBD61fE821f64CF164484',
-    Dex: '0x199DFfe30b8B5Ab611d952289a2674c5E826Dcb9',
-    TestUSDC: '0x9d4b951592c31dc042efDC4E1F8aE00718b96fe1',
-    TestUSDT: '0xdd7468f993c52fcF43Cef80c9a4e042de4920F2d',
+    AccountImplementation: '0x90B7a4042238509789279546f4bB9886933Ae5a7',
+    LogicRegistry: '0xC0916B7B043650665Cc7329D29e0d73Bf1758816',
+    Dex: '0x3C7618FdAb069e8888E5587cA2766497B866afD5',
+    TestUSDC: '0x78e8421FB1cB038bc63BC7450504eBe75d7d4725',
+    TestUSDT: '0x15F758653dBD7E64e20ad0AddBb4d43d773d369E',
     TestWETH: '0x7b79995e5f793A07Bc00c21412e50Ecae098E7f9',
   },
 } as const;
 
-const readEnv = (key: string) => {
-  const nextVal = process.env[`NEXT_PUBLIC_${key}`];
-  const viteVal = process.env[`VITE_${key}`];
-  return (nextVal || viteVal || '') as string;
-};
-
 const pick = (keys: string[], fallback?: string) => {
   for (const key of keys) {
-    const value = readEnv(key);
+    const value = readPublicEnv(key);
     if (typeof value === 'string' && value.trim() && value !== ZERO_ADDRESS) {
       return value as `0x${string}`;
     }
@@ -29,20 +29,27 @@ const pick = (keys: string[], fallback?: string) => {
   return ZERO_ADDRESS as `0x${string}`;
 };
 
+const requestedChainId = Number(readPublicEnv('CHAIN_ID'));
+const selectedChain = Number.isInteger(requestedChainId) && isDeployedChainId(requestedChainId)
+  ? getDeployedChain(requestedChainId)
+  : DEFAULT_DEPLOYED_CHAIN;
+
 export const RUNTIME_CONFIG = {
-  RPC_URL: readEnv('SEPOLIA_RPC_URL') || 'https://eth-sepolia.g.alchemy.com/v2/demo',
-  CHAIN_ID: Number(readEnv('CHAIN_ID')) || sepoliaDeployments.chainId,
-  OFFCHAIN_API: readEnv('OFFCHAIN_API') || '/api/dex/orders',
+  RPC_URL: selectedChain.rpcUrl,
+  CHAIN_ID: selectedChain.chainId,
+  CHAIN_NAME: selectedChain.name,
+  BLOCK_EXPLORER_URL: selectedChain.explorerUrl,
+  OFFCHAIN_API: readPublicEnv('OFFCHAIN_API') || '/api/dex/orders',
   CONTRACTS: {
     accountImplementation: pick(
       ['1DO_ACCOUNT_IMPLEMENTATION'],
-      sepoliaDeployments.contracts.AccountImplementation,
+      deterministicDeployments.contracts.AccountImplementation,
     ),
-    registry: pick(['REGISTRY', 'REGISTRY_CONTRACT'], sepoliaDeployments.contracts.LogicRegistry),
-    dex: pick(['DEX', 'DEX_LOGIC'], sepoliaDeployments.contracts.Dex),
-    usdc: pick(['USDC_CONTRACT', 'USDC_ADDRESS'], sepoliaDeployments.contracts.TestUSDC),
-    usdt: pick(['USDT_CONTRACT', 'USDT_ADDRESS'], sepoliaDeployments.contracts.TestUSDT),
-    weth: pick(['WETH_CONTRACT', 'WETH_ADDRESS'], sepoliaDeployments.contracts.TestWETH),
+    registry: pick(['REGISTRY', 'REGISTRY_CONTRACT'], deterministicDeployments.contracts.LogicRegistry),
+    dex: pick(['DEX', 'DEX_LOGIC'], deterministicDeployments.contracts.Dex),
+    usdc: pick(['USDC_CONTRACT', 'USDC_ADDRESS'], deterministicDeployments.contracts.TestUSDC),
+    usdt: pick(['USDT_CONTRACT', 'USDT_ADDRESS'], deterministicDeployments.contracts.TestUSDT),
+    weth: pick(['WETH_CONTRACT', 'WETH_ADDRESS'], deterministicDeployments.contracts.TestWETH),
   },
 } as const;
 

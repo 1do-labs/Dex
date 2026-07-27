@@ -8,7 +8,7 @@ Standalone Next.js frontend and off-chain intent relay for the current Dex on 1D
 - No in-app wallet creation flow: this app does not create a second smart wallet or factory wallet.
 - App access gate:
   - the connected address must already have 7702 runtime bytecode
-  - `LogicRegistry.isEntitled(address(0), Dex)` must be `true`
+  - `LogicRegistry.isAppAllowed(Dex)` must be `true`
   - `wallet.isAppEnabled(Dex)` must be `true`
 - Trading model: Dex is an intent-based exchange. Makers sign intents off-chain, relays distribute them off-chain, and buyers settle them on-chain through their own 7702-activated wallet.
 - Fill model: full-fill-only. Partial fills are intentionally not supported in the current app or contract flow.
@@ -99,26 +99,31 @@ This split is intentional: hot-path reads for open intents should not need anti-
 
 ## Environment
 
-This app now follows the same config naming as the current `1do-core` / `1do-store` frontend:
+This app follows the same deployed-chain registry model as the current `1do-core` frontend:
 
-- single-chain runtime config comes from `NEXT_PUBLIC_SEPOLIA_RPC_URL`, `NEXT_PUBLIC_CHAIN_ID`
+- default deployed chains are Sepolia (`11155111`) and Base Sepolia (`84532`)
+- runtime default chain comes from `NEXT_PUBLIC_CHAIN_ID`, but RainbowKit/wagmi expose every chain in the deployed registry
+- chain RPC/explorer config comes from `NEXT_PUBLIC_SEPOLIA_RPC_URL`, `NEXT_PUBLIC_BASE_SEPOLIA_RPC_URL`, or `NEXT_PUBLIC_DEPLOYED_CHAINS_JSON`
 - wallet runtime config comes from `NEXT_PUBLIC_1DO_ACCOUNT_IMPLEMENTATION`, `NEXT_PUBLIC_REGISTRY_CONTRACT`
 - Dex logic config comes from `NEXT_PUBLIC_DEX_LOGIC`
-- server sync can also reuse `SEPOLIA_RPC_URL` directly instead of Alchemy-specific env names
+- server sync uses the same deployed-chain registry and can also reuse `SEPOLIA_RPC_URL` / `BASE_SEPOLIA_RPC_URL`
+- order books, signed orders, trade history, and receipt sync are isolated by the connected wallet chain ID
 
-Current Sepolia defaults baked into `runtimeConfig.ts` are:
+Deterministic deployment defaults baked into `runtimeConfig.ts` are:
 
-- `AccountImplementation`: `0x69d2927735c3E57c512177B32e216431B1Aba1fF`
-- `LogicRegistry`: `0xfBCBEA83d7F6668Be4bbBD61fE821f64CF164484`
-- `Dex`: `0x199DFfe30b8B5Ab611d952289a2674c5E826Dcb9`
-- `TestUSDC`: `0x9d4b951592c31dc042efDC4E1F8aE00718b96fe1`
-- `TestUSDT`: `0xdd7468f993c52fcF43Cef80c9a4e042de4920F2d`
+- `AccountImplementation`: `0x90B7a4042238509789279546f4bB9886933Ae5a7`
+- `LogicRegistry`: `0xC0916B7B043650665Cc7329D29e0d73Bf1758816`
+- `Dex`: `0x3C7618FdAb069e8888E5587cA2766497B866afD5`
+- `TestUSDC`: `0x78e8421FB1cB038bc63BC7450504eBe75d7d4725`
+- `TestUSDT`: `0x15F758653dBD7E64e20ad0AddBb4d43d773d369E`
 - `TestWETH`: `0x7b79995e5f793A07Bc00c21412e50Ecae098E7f9`
 
 Frontend/runtime:
 
 - `NEXT_PUBLIC_SEPOLIA_RPC_URL`
+- `NEXT_PUBLIC_BASE_SEPOLIA_RPC_URL`
 - `NEXT_PUBLIC_CHAIN_ID`
+- `NEXT_PUBLIC_DEPLOYED_CHAINS_JSON`
 - `NEXT_PUBLIC_1DO_ACCOUNT_IMPLEMENTATION`
 - `NEXT_PUBLIC_REGISTRY_CONTRACT`
 - `NEXT_PUBLIC_DEX_LOGIC`
@@ -131,6 +136,7 @@ Server/database:
 - `DATABASE_URL`
 - `DIRECT_URL`
 - `SEPOLIA_RPC_URL`
+- `BASE_SEPOLIA_RPC_URL`
 - `NEXT_PUBLIC_ALCHEMY_KEY` or `ALCHEMY_KEY`
 - `ALCHEMY_RPC_URL` / `NEXT_PUBLIC_ALCHEMY_RPC_URL`
 - `ALCHEMY_WEBHOOK_SIGNING_KEY` or `ALCHEMY_WEBHOOK_SIGNING_KEYS`
@@ -166,7 +172,7 @@ Deployment note:
 ## User-Facing Notes
 
 - This app supports `ERC20/ERC20`, `ETH/ERC20`, and `ERC20/ETH` intent trading.
-- Best first sanity path on Sepolia is `ETH/USDC`.
+- Best first sanity path on Sepolia or Base Sepolia is `ETH/USDC`.
 - If the UI says runtime is not active, the connected address has not activated 1Do 7702 yet.
 - Runtime/access checks are now provider-first: the app reads `eth_getCode` / `eth_call` from the connected wallet provider first, then falls back to the configured RPC.
 - If the UI says enable Dex, fix that in 1Do App / Settings first.

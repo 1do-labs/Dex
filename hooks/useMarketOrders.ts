@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { formatUnits, getAddress } from 'viem';
+import { useAccount } from 'wagmi';
 import { RUNTIME_CONFIG } from '../runtimeConfig';
 import { normalizeUiError } from '../uiFeedback';
 import type { Order, Token } from '../types';
@@ -47,6 +48,8 @@ export function useMarketOrders({
   const [bids, setBids] = useState<Order[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { chainId } = useAccount();
+  const activeChainId = chainId ?? RUNTIME_CONFIG.CHAIN_ID;
 
   useEffect(() => {
     let cancelled = false;
@@ -79,7 +82,7 @@ export function useMarketOrders({
 
         const url = new URL(baseUrl.toString());
         url.searchParams.set('status', 'open');
-        url.searchParams.set('chainId', String(RUNTIME_CONFIG.CHAIN_ID));
+        url.searchParams.set('chainId', String(activeChainId));
         if (
           RUNTIME_CONFIG.CONTRACTS.dex &&
           RUNTIME_CONFIG.CONTRACTS.dex !== '0x0000000000000000000000000000000000000000'
@@ -192,6 +195,7 @@ export function useMarketOrders({
     quoteToken.address,
     quoteToken.decimals,
     refreshTrigger,
+    activeChainId,
   ]);
 
   const bestAsk = useMemo(() => (asks.length ? asks[0].price : null), [asks]);

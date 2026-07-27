@@ -18,13 +18,7 @@ import {
 import { DEX_ABI } from '../lib/dexAbi';
 import { compactUiText } from '../uiFeedback';
 import { enqueueDexReceiptSync, syncDexReceipt } from '../receiptSync';
-
-const EXPLORER_BASE =
-  RUNTIME_CONFIG.CHAIN_ID === 11155111
-    ? 'https://sepolia.etherscan.io'
-    : RUNTIME_CONFIG.CHAIN_ID === 1
-      ? 'https://etherscan.io'
-      : null;
+import { getExplorerBaseUrl } from '../deployedChains';
 
 interface MatchOrderModalProps {
   isOpen: boolean;
@@ -52,6 +46,8 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
   const { address: account, chainId, connector } = useAccount();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
+  const activeChainId = chainId ?? publicClient?.chain?.id ?? RUNTIME_CONFIG.CHAIN_ID;
+  const explorerBase = getExplorerBaseUrl(activeChainId);
 
   useEffect(() => {
     if (orders.length > 0) {
@@ -190,7 +186,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
             account: buyerWallet,
             address: getAddress(order.maker),
             abi: APP_RUNTIME_ABI,
-            chainId: chainId ?? RUNTIME_CONFIG.CHAIN_ID,
+            chainId: activeChainId,
             functionName: 'executeRuntimeApp',
             args: [RUNTIME_CONFIG.CONTRACTS.dex, fillData],
             value: normalizedOrder.amountOut,
@@ -205,12 +201,12 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
             account: buyerWallet,
             address: buyerWallet,
             abi: ACCOUNT_EXECUTE_ABI,
-            chainId: chainId ?? RUNTIME_CONFIG.CHAIN_ID,
+            chainId: activeChainId,
             functionName: 'executeWithTokenPull',
             args: [getAddress(order.maker), executeAppCalldata, normalizedOrder.tokenOut, expectedOut],
           } as any)) as `0x${string}`;
         }
-        enqueueDexReceiptSync(tx as `0x${string}`);
+        enqueueDexReceiptSync(tx as `0x${string}`, activeChainId);
         txHashes.push(tx as `0x${string}`);
       }
 
@@ -226,7 +222,7 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
             try {
               const receipt = await publicClient.waitForTransactionReceipt({ hash });
               try {
-                await syncDexReceipt({ txHash: receipt.transactionHash });
+                await syncDexReceipt({ txHash: receipt.transactionHash, chainId: activeChainId });
               } catch (syncError) {
                 console.error(syncError);
               }
@@ -346,13 +342,13 @@ const MatchOrderModal: React.FC<MatchOrderModalProps> = ({
               >
                 {compactUiText(status.text, 120)}
               </div>
-              {status.txHashes?.length && EXPLORER_BASE ? (
+              {status.txHashes?.length && explorerBase ? (
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   {status.txHashes.map((hash, index) => (
                     <button
                       key={hash}
                       type="button"
-                      onClick={() => window.open(`${EXPLORER_BASE}/tx/${hash}`, '_blank', 'noopener,noreferrer')}
+                      onClick={() => window.open(`${explorerBase}/tx/${hash}`, '_blank', 'noopener,noreferrer')}
                       className="rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-widest text-indigo-900 hover:bg-indigo-100"
                     >
                       {status.txHashes!.length > 1 ? `View ${index + 1}` : 'View'}
