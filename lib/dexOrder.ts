@@ -1,4 +1,11 @@
-import { Address, getAddress, hashTypedData } from 'viem';
+import {
+  Address,
+  encodeAbiParameters,
+  getAddress,
+  hashTypedData,
+  keccak256,
+  stringToHex,
+} from 'viem';
 
 export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000' as const;
 
@@ -52,6 +59,18 @@ const TOKEN_FOR_NATIVE_ORDER_FIELDS = [
   { name: 'expiry', type: 'uint256' },
   { name: 'nonce', type: 'uint256' },
 ] as const;
+
+const NATIVE_FOR_TOKEN_ORDER_TYPEHASH = keccak256(
+  stringToHex(
+    'NativeForTokenOrder(address erc20,uint256 nativeAmount,uint256 tokenAmount,uint256 expiry,uint256 nonce)',
+  ),
+);
+
+const TOKEN_FOR_NATIVE_ORDER_TYPEHASH = keccak256(
+  stringToHex(
+    'TokenForNativeOrder(address erc20,uint256 nativeAmount,uint256 tokenAmount,uint256 expiry,uint256 nonce)',
+  ),
+);
 
 export const isNativeAsset = (value?: string | null): boolean => {
   if (!value) return false;
@@ -196,4 +215,41 @@ export const hashDexOrder = (input: DexTypedDataInput) => {
     primaryType: typedData.primaryType as any,
     message: typedData.message as any,
   });
+};
+
+/**
+ * Returns the key stored in OneDoDex.consumedOrders and emitted in settlement
+ * events. Token/token orders use the EIP-712 digest, while native order paths
+ * use their struct hash in the deployed contract.
+ */
+export const hashDexSettlementOrder = (input: DexTypedDataInput) => {
+  const contractOrder = buildDexContractOrder(input);
+  if (contractOrder.kind === 'token_for_token') {
+    return hashDexOrder(input);
+  }
+
+  const typehash =
+    contractOrder.kind === 'native_for_token'
+      ? NATIVE_FOR_TOKEN_ORDER_TYPEHASH
+      : TOKEN_FOR_NATIVE_ORDER_TYPEHASH;
+  return keccak256(
+    encodeAbiParameters(
+      [
+        { type: 'bytes32' },
+        { type: 'address' },
+        { type: 'uint256' },
+        { type: 'uint256' },
+        { type: 'uint256' },
+        { type: 'uint256' },
+      ],
+      [
+        typehash,
+        contractOrder.order.erc20,
+        contractOrder.order.nativeAmount,
+        contractOrder.order.tokenAmount,
+        contractOrder.order.expiry,
+        contractOrder.order.nonce,
+      ],
+    ),
+  );
 };

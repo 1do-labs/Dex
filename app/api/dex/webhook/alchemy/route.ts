@@ -55,6 +55,7 @@ const normalizeLogs = (payload: any) => {
 };
 
 const normalizeLogRecord = (log: any, payload: any) => ({
+  address: log?.address ?? log?.account?.address,
   data: log?.data,
   topics: log?.topics,
   logIndex: log?.logIndex ?? log?.index,
@@ -164,6 +165,9 @@ export async function POST(req: NextRequest) {
       }
 
       const createdAt = new Date();
+      const maker = typeof log.address === 'string' && isAddress(log.address)
+        ? normalizeAddress(log.address)
+        : null;
 
       if (decoded.eventName.endsWith('Filled')) {
         const args = decoded.args as { orderHash: `0x${string}`; buyer: `0x${string}` };
@@ -173,6 +177,8 @@ export async function POST(req: NextRequest) {
           txHash: log.transactionHash || undefined,
           createdAt,
           logic,
+          maker,
+          chainId,
         });
         if (result === 'missing') {
           missingCount += 1;
@@ -188,6 +194,8 @@ export async function POST(req: NextRequest) {
           orderHash: args.orderHash,
           createdAt,
           logic,
+          maker,
+          chainId,
         });
         if (result === 'missing') {
           missingCount += 1;

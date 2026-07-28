@@ -2,6 +2,7 @@ import { OrderStatus } from '@prisma/client';
 import type { Prisma } from '@prisma/client';
 import { bytesToHex, getAddress } from 'viem';
 import { prisma as prismaClient } from '@/server/prisma';
+import { hashDexSettlementOrder } from '@/lib/dexOrder';
 
 type StoredOrderShape = {
   orderHash: string;
@@ -15,6 +16,7 @@ type StoredOrderShape = {
   expiry: bigint;
   nonce: string;
   signature?: string;
+  meta?: Prisma.InputJsonValue;
   createdAt?: Date;
 };
 
@@ -64,7 +66,7 @@ type TerminalOrderRecord = Prisma.OrderGetPayload<{
 export const normalizeHex = (value: string): `0x${string}` =>
   (value.startsWith('0x') ? value : `0x${value}`).toLowerCase() as `0x${string}`;
 
-export const normalizeAddress = (value: string) => getAddress(value).toLowerCase();
+export const normalizeAddress = (value: string) => getAddress(value);
 
 export const normalizePair = (tokenA: string, tokenB: string) => {
   const a = normalizeAddress(tokenA);
@@ -214,12 +216,14 @@ export async function upsertOpenOrder(order: StoredOrderShape) {
       nonce: data.nonce,
       orderHash: orderHashToBytes(data.orderHash),
       signature,
+      ...(order.meta ? { meta: order.meta } : {}),
       status: OrderStatus.open,
       lastSeen: data.createdAt ?? new Date(),
       ...(data.createdAt ? { createdAt: data.createdAt } : {}),
     },
     update: {
       signature,
+      ...(order.meta ? { meta: order.meta } : {}),
       lastSeen: new Date(),
     },
     select: {
@@ -238,6 +242,8 @@ export async function applyOrderFill(params: {
   txHash?: string | null;
   createdAt?: Date;
   logic?: string | null;
+  maker?: string | null;
+  chainId?: number;
 }): Promise<TerminalResult> {
   const orderHash = normalizeHex(params.orderHash);
   const expectedLogic = params.logic ? normalizeAddress(params.logic) : null;
@@ -246,13 +252,41 @@ export async function applyOrderFill(params: {
   const createdAt = params.createdAt ?? new Date();
 
   return prismaClient.$transaction(async (tx) => {
-    const order = await tx.order.findUnique({
+    let order = await tx.order.findUnique({
       where: { orderHash: orderHashToBytes(orderHash) },
       include: {
         trades: true,
         cancellations: true,
       },
     }) as TerminalOrderRecord | null;
+
+    if (!order && params.maker && Number.isInteger(params.chainId)) {
+      const maker = normalizeAddress(params.maker);
+      const candidates = await tx.order.findMany({
+        where: {
+          maker,
+          chainId: params.chainId,
+          status: OrderStatus.open,
+          ...(expectedLogic ? { logic: expectedLogic } : {}),
+        },
+        include: {
+          trades: true,
+          cancellations: true,
+        },
+      }) as TerminalOrderRecord[];
+      order = candidates.find((candidate) =>
+        hashDexSettlementOrder({
+          maker: getAddress(candidate.maker),
+          chainId: candidate.chainId,
+          tokenIn: getAddress(candidate.tokenIn),
+          tokenOut: getAddress(candidate.tokenOut),
+          amountIn: candidate.amountIn,
+          amountOut: candidate.amountOut,
+          expiry: candidate.expiry,
+          nonce: BigInt(candidate.nonce),
+        }).toLowerCase() === orderHash,
+      ) ?? null;
+    }
 
     if (!order) {
       return 'missing';
@@ -313,19 +347,49 @@ export async function applyOrderCancellation(params: {
   orderHash: string;
   createdAt?: Date;
   logic?: string | null;
+  maker?: string | null;
+  chainId?: number;
 }): Promise<TerminalResult> {
   const orderHash = normalizeHex(params.orderHash);
   const expectedLogic = params.logic ? normalizeAddress(params.logic) : null;
   const createdAt = params.createdAt ?? new Date();
 
   return prismaClient.$transaction(async (tx) => {
-    const order = await tx.order.findUnique({
+    let order = await tx.order.findUnique({
       where: { orderHash: orderHashToBytes(orderHash) },
       include: {
         trades: true,
         cancellations: true,
       },
     }) as TerminalOrderRecord | null;
+
+    if (!order && params.maker && Number.isInteger(params.chainId)) {
+      const maker = normalizeAddress(params.maker);
+      const candidates = await tx.order.findMany({
+        where: {
+          maker,
+          chainId: params.chainId,
+          status: OrderStatus.open,
+          ...(expectedLogic ? { logic: expectedLogic } : {}),
+        },
+        include: {
+          trades: true,
+          cancellations: true,
+        },
+      }) as TerminalOrderRecord[];
+      order = candidates.find((candidate) =>
+        hashDexSettlementOrder({
+          maker: getAddress(candidate.maker),
+          chainId: candidate.chainId,
+          tokenIn: getAddress(candidate.tokenIn),
+          tokenOut: getAddress(candidate.tokenOut),
+          amountIn: candidate.amountIn,
+          amountOut: candidate.amountOut,
+          expiry: candidate.expiry,
+          nonce: BigInt(candidate.nonce),
+        }).toLowerCase() === orderHash,
+      ) ?? null;
+    }
 
     if (!order) {
       return 'missing';

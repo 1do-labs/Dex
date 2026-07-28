@@ -144,6 +144,10 @@ Server/database:
 - `DEX_SYNC_FROM_BLOCK`
 - `DEX_SYNC_LOOKBACK`
 
+`dex.1do.io` and the Core DEX use the same database connection and the same
+`OneDoDexOrder`, `OneDoDexTrade`, and `OneDoDexCancellation` tables. The
+Alchemy signing keys may differ because each Webhook endpoint has its own key.
+
 ## Commands
 
 ```bash

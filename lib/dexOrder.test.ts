@@ -9,6 +9,7 @@ import {
   getDexFillFunctionName,
   getDexOrderKind,
   hashDexOrder,
+  hashDexSettlementOrder,
 } from './dexOrder';
 
 const MAKER = getAddress('0xe6538f3931543d1561d0495d0f4a35f63e4cff67');
@@ -83,5 +84,35 @@ describe('dexOrder', () => {
       expiry: 1_900_000_000n,
       nonce: 42n,
     })).toBe('0x27a2207fa7bbffe956414c16e8824d5cf96e9b427f466b7912a575be1fc49f30');
+  });
+
+  it('uses the EIP-712 digest as the token/token settlement hash', () => {
+    const order = {
+      maker: MAKER,
+      chainId: 11155111,
+      tokenIn: USDC,
+      tokenOut: USDT,
+      amountIn: 1_000_000n,
+      amountOut: 1_000_000n,
+      expiry: 0n,
+      nonce: 7n,
+    };
+
+    expect(hashDexSettlementOrder(order)).toBe(hashDexOrder(order));
+  });
+
+  it('uses the contract struct hash for native settlement events', () => {
+    const order = {
+      maker: MAKER,
+      chainId: 11155111,
+      tokenIn: USDC,
+      tokenOut: ZERO_ADDRESS,
+      amountIn: 1_000_000n,
+      amountOut: 1_000_000_000_000_000n,
+      expiry: 0n,
+      nonce: 7n,
+    };
+
+    expect(hashDexSettlementOrder(order)).not.toBe(hashDexOrder(order));
   });
 });

@@ -4,7 +4,12 @@ import { getAddress, isAddress, recoverTypedDataAddress } from 'viem';
 import { prisma } from '@/server/prisma';
 import { getPrismaSchemaMismatchMessage } from '@/server/prisma-error';
 import { RUNTIME_CONFIG } from '@/runtimeConfig';
-import { buildDexTypedData, getDexOrderKind, hashDexOrder } from '@/lib/dexOrder';
+import {
+  buildDexTypedData,
+  getDexOrderKind,
+  hashDexOrder,
+  hashDexSettlementOrder,
+} from '@/lib/dexOrder';
 import {
   applyDirectionalFilters,
   buildPairFilters,
@@ -198,6 +203,11 @@ export async function POST(req: NextRequest) {
       chainId,
       ...normalizedOrder,
     }));
+    const settlementHash = normalizeHex(hashDexSettlementOrder({
+      maker: getAddress(maker),
+      chainId,
+      ...normalizedOrder,
+    }));
 
     const signatureInput = body.signature ?? body.makerSignature ?? '';
     if (!signatureInput || typeof signatureInput !== 'string') {
@@ -231,6 +241,12 @@ export async function POST(req: NextRequest) {
       expiry,
       nonce: nonce.toString(),
       signature,
+      meta: {
+        ...(body.meta && typeof body.meta === 'object' ? body.meta : {}),
+        kind: typedData.kind,
+        recoveredSigner: recovered,
+        settlementHash,
+      },
     });
 
     return NextResponse.json(
@@ -239,6 +255,7 @@ export async function POST(req: NextRequest) {
         id: record.orderHash,
         orderHash,
         eip712Hash: orderHash,
+        settlementHash,
         recoveredSigner: recovered,
       },
       { headers: corsHeaders },

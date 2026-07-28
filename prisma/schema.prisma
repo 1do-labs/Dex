@@ -32,8 +32,9 @@ model Order {
   trades        Trade[]
   cancellations Cancellation[]
 
-  @@unique([maker, nonce])
+  @@unique([chainId, maker, nonce])
   @@index([status, chainId, logic, tokenIn, tokenOut, expiry, createdAt])
+  @@map("OneDoDexOrder")
 }
 
 model Trade {
@@ -47,6 +48,7 @@ model Trade {
   createdAt DateTime @default(now())
 
   @@index([orderId, createdAt])
+  @@map("OneDoDexTrade")
 }
 
 model Cancellation {
@@ -58,6 +60,7 @@ model Cancellation {
   createdAt DateTime @default(now())
 
   @@index([orderId, createdAt])
+  @@map("OneDoDexCancellation")
 }
 
 model SyncState {
@@ -76,4 +79,6 @@ enum OrderStatus {
   filled
   cancelled
   expired
+
+  @@map("OneDoDexOrderStatus")
 }

@@ -83,6 +83,8 @@ async function applyFilledLog(
   txHash: `0x${string}`,
   counts: SyncCounts,
   logic: string | null,
+  maker: string | null,
+  chainId: number,
   createdAt?: Date,
 ) {
   const result = await applyOrderFill({
@@ -91,6 +93,8 @@ async function applyFilledLog(
     txHash,
     createdAt,
     logic,
+    maker,
+    chainId,
   });
   if (result === 'missing') {
     counts.missing += 1;
@@ -107,12 +111,16 @@ async function applyCancelledLog(
   args: CancelledLogArgs,
   counts: SyncCounts,
   logic: string | null,
+  maker: string | null,
+  chainId: number,
   createdAt?: Date,
 ) {
   const result = await applyOrderCancellation({
     orderHash: args.orderHash,
     createdAt,
     logic,
+    maker,
+    chainId,
   });
   if (result === 'missing') {
     counts.missing += 1;
@@ -154,12 +162,27 @@ async function syncReceipt(chainId: number, txHash: `0x${string}`, logic: string
       case 'TokenForTokenOrderFilled':
       case 'NativeForTokenOrderFilled':
       case 'TokenForNativeOrderFilled':
-        await applyFilledLog(decoded.args, receipt.transactionHash, counts, logic, createdAt);
+        await applyFilledLog(
+          decoded.args,
+          receipt.transactionHash,
+          counts,
+          logic,
+          isAddress(log.address) ? normalizeAddress(log.address) : null,
+          chainId,
+          createdAt,
+        );
         break;
       case 'TokenForTokenOrderCancelled':
       case 'NativeForTokenOrderCancelled':
       case 'TokenForNativeOrderCancelled':
-        await applyCancelledLog(decoded.args, counts, logic, createdAt);
+        await applyCancelledLog(
+          decoded.args,
+          counts,
+          logic,
+          isAddress(log.address) ? normalizeAddress(log.address) : null,
+          chainId,
+          createdAt,
+        );
         break;
     }
   }
@@ -309,7 +332,15 @@ export async function GET(req: NextRequest) {
           continue;
         }
         const createdAt = await getBlockDate(log.blockNumber);
-        await applyFilledLog(args, log.transactionHash, counts, logic, createdAt);
+        await applyFilledLog(
+          args,
+          log.transactionHash,
+          counts,
+          logic,
+          isAddress(log.address) ? normalizeAddress(log.address) : null,
+          chainId,
+          createdAt,
+        );
       }
 
       for (const log of [...cancelledLogs, ...nativeForTokenCancelledLogs, ...tokenForNativeCancelledLogs]) {
@@ -318,7 +349,14 @@ export async function GET(req: NextRequest) {
           continue;
         }
         const createdAt = await getBlockDate(log.blockNumber);
-        await applyCancelledLog(args, counts, logic, createdAt);
+        await applyCancelledLog(
+          args,
+          counts,
+          logic,
+          isAddress(log.address) ? normalizeAddress(log.address) : null,
+          chainId,
+          createdAt,
+        );
       }
     }
 
