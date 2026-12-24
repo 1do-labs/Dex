@@ -12,7 +12,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@1doapp/runtime-registry": "file:../../1do-runtime-registry",
     "@prisma/client": "^6.19.2",
     "@rainbow-me/rainbowkit": "^2.2.8",
     "@react-native-async-storage/async-storage": "^1.23.1",

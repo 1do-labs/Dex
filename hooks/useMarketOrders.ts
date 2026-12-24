@@ -28,6 +28,7 @@ const sameOrderList = (left: Order[], right: Order[]) => {
   for (let i = 0; i < left.length; i += 1) {
     if (
       left[i].id !== right[i].id ||
+      left[i].signature !== right[i].signature ||
       left[i].price !== right[i].price ||
       left[i].amount !== right[i].amount ||
       left[i].total !== right[i].total ||
@@ -55,7 +56,7 @@ export function useMarketOrders({
     let cancelled = false;
     const controller = new AbortController();
 
-    const fetchOrders = async () => {
+    const fetchOrders = async (initial = false) => {
       const baseAddr = baseToken.address?.toLowerCase();
       const quoteAddr = quoteToken.address?.toLowerCase();
       const baseDecimals = baseToken.decimals ?? 18;
@@ -71,7 +72,7 @@ export function useMarketOrders({
         return;
       }
 
-      setLoading(true);
+      if (initial) setLoading(true);
       setError(null);
 
       try {
@@ -184,8 +185,19 @@ export function useMarketOrders({
       }
     };
 
-    void fetchOrders();
+    let busy = false;
+    const refresh = async (initial = false) => {
+      if (busy || cancelled || (!initial && document.hidden)) return;
+      busy = true;
+      try { await fetchOrders(initial); } finally { busy = false; }
+    };
+    const resume = () => void refresh();
+    void refresh(true);
+    const timer = window.setInterval(resume, 10000);
+    document.addEventListener('visibilitychange', resume);
     return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', resume);
       cancelled = true;
       controller.abort();
     };

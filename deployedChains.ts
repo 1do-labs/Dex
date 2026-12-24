@@ -1,5 +1,5 @@
 import { defineChain, type Chain } from 'viem';
-import { baseSepolia, sepolia } from 'viem/chains';
+import deployment from './lib/hegota.json';
 
 export type DeployedChainConfig = {
   chainId: number;
@@ -16,7 +16,7 @@ export type DeployedChainConfig = {
   startBlock?: number;
 };
 
-const DEFAULT_CHAIN_ID = 11155111;
+const DEFAULT_CHAIN_ID = deployment.chainId;
 
 export const readPublicEnv = (key: string) => {
   const nextVal = process.env[`NEXT_PUBLIC_${key}`];
@@ -25,67 +25,17 @@ export const readPublicEnv = (key: string) => {
   return (nextVal || viteVal || serverVal || '').trim();
 };
 
-const defaultDeployedChains: DeployedChainConfig[] = [
-  {
-    chainId: 11155111,
-    name: 'Sepolia',
-    rpcUrl: readPublicEnv('SEPOLIA_RPC_URL') || 'https://eth-sepolia.g.alchemy.com/v2/demo',
-    explorerUrl: 'https://sepolia.etherscan.io',
-    nativeCurrency: sepolia.nativeCurrency,
-    alchemyNetwork: 'eth-sepolia',
-    deploymentKey: 'sepolia',
-  },
-  {
-    chainId: 84532,
-    name: 'Base Sepolia',
-    rpcUrl: readPublicEnv('BASE_SEPOLIA_RPC_URL') || 'https://sepolia.base.org',
-    explorerUrl: 'https://sepolia.basescan.org',
-    nativeCurrency: baseSepolia.nativeCurrency,
-    alchemyNetwork: 'base-sepolia',
-    deploymentKey: 'baseSepolia',
-  },
-];
-
-const normalizeDeployedChain = (value: unknown): DeployedChainConfig | null => {
-  if (!value || typeof value !== 'object') return null;
-  const item = value as Partial<DeployedChainConfig>;
-  const chainId = Number(item.chainId);
-  if (!Number.isInteger(chainId) || chainId <= 0) return null;
-  if (!item.name || !item.rpcUrl || !item.explorerUrl) return null;
-
-  return {
-    chainId,
-    name: item.name,
-    rpcUrl: item.rpcUrl,
-    explorerUrl: item.explorerUrl.replace(/\/$/, ''),
-    nativeCurrency: item.nativeCurrency || {
-      name: 'Ether',
-      symbol: 'ETH',
-      decimals: 18,
-    },
-    alchemyNetwork: item.alchemyNetwork,
-    deploymentKey: item.deploymentKey || `chain-${chainId}`,
-    startBlock: item.startBlock,
-  };
-};
-
-const parseDeployedChains = () => {
-  const raw = readPublicEnv('DEPLOYED_CHAINS_JSON');
-  if (!raw) return [];
-
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map((item) => normalizeDeployedChain(item))
-      .filter((item): item is DeployedChainConfig => Boolean(item));
-  } catch {
-    return [];
-  }
-};
+const defaultDeployedChains: DeployedChainConfig[] = [{
+  chainId: deployment.chainId,
+  name: deployment.name,
+  rpcUrl: process.env.NEXT_PUBLIC_HEGOTA_RPC_URL || deployment.rpcUrl,
+  explorerUrl: deployment.explorerUrl,
+  nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+  deploymentKey: 'hegota-devnet-0',
+}];
 
 const chainById = new Map<number, DeployedChainConfig>();
-for (const chain of [...defaultDeployedChains, ...parseDeployedChains()]) {
+for (const chain of defaultDeployedChains) {
   chainById.set(chain.chainId, {
     ...chain,
     explorerUrl: chain.explorerUrl.replace(/\/$/, ''),

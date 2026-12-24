@@ -1,4 +1,5 @@
 import { Address, getAddress } from 'viem';
+import { isPQ } from '../runtimeConfig';
 import { buildDexTypedData, hashDexOrder } from '../lib/dexOrder';
 
 const normalizeTypedDataValue = (value: unknown): unknown => {
@@ -79,10 +80,18 @@ export const signOffchainOrder = async ({
     primaryType: typedData.primaryType,
     message: typedData.message,
   });
-  const rawSignature = (await ownerProvider.request({
+  const pq = isPQ(maker);
+  if (Number(await ownerProvider.request({ method: 'eth_chainId' })) !== Number(chainId))
+    throw new Error('Switch to the configured trading network');
+  if (!pq && getAddress(maker) !== owner) throw new Error('Wallet account changed');
+  const { types: { EIP712Domain: _domain, ...types }, ...details } = JSON.parse(payload);
+  const rawSignature = await ownerProvider.request(pq ? {
+    method: 'onedo_signApp',
+    params: [{ kind: 'app', chainId: Number(chainId), wallet: maker, typedData: { ...details, types } }],
+  } : {
     method: 'eth_signTypedData_v4',
     params: [owner, payload],
-  })) as `0x${string}`;
+  }) as `0x${string}`;
   const hash = hashDexOrder({
     maker,
     chainId,

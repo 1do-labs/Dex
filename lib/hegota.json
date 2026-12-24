@@ -1,0 +1,21 @@
+{
+  "chainId": 705632405,
+  "name": "Hegotá Devnet-0",
+  "rpcUrl": "https://rpc.hegota-devnet-0.ethpandaops.io",
+  "explorerUrl": "https://dora.hegota-devnet-0.ethpandaops.io",
+  "contracts": {
+    "AccountImplementation": "0x7CCF368690d64Ffea66487e8A9619E4770cdbd86",
+    "LogicRegistry": "0x79ff450171628665c9bA5a1226485f909BC3339b",
+    "Dex": "0x5E9d62a5B9E6607A6F7203fBdEc6097143a4718A",
+    "TestUSDC": "0x612Ec0b5Dda84e5E9Ef90E05029B892e3439CF6b",
+    "TestUSDT": "0x60d029272F2C1A7eaf4da5BA5eceC337c44F7292"
+  },
+  "accounts": [
+    "0xd388fE218760f1A3a53ba2db7cf15cE3ffDAF40B",
+    "0x2724D5D09BBC2858AC732f55a748dA85d713A0C8"
+  ],
+  "runtimeHashes": {
+    "0xd388fe218760f1a3a53ba2db7cf15ce3ffdaf40b": "0x23775573506e95c41af1f603afde02065632bc8b1c549d013d34debf2658e1a3",
+    "0x2724d5d09bbc2858ac732f55a748da85d713a0c8": "0x5fef428298039c46929e5a02f06d6edbd1eb4fb1892913c23e211af11162140a"
+  }
+}

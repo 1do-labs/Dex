@@ -4,10 +4,10 @@ Standalone Next.js frontend and off-chain intent relay for the current Dex on 1D
 
 ## Current Model
 
-- Wallet model: use your own wallet address directly. After activating that wallet with the 1Do ERC-7702 runtime, it becomes the trading wallet address itself.
+- Makers can use the connected ordinary 7702 wallet or a registered post-quantum account. The former signs EIP-712 via eth_signTypedData_v4. The latter uses onedo_signApp. Both are verified through ERC-1271.
 - No in-app wallet creation flow: this app does not create a second smart wallet or factory wallet.
 - App access gate:
-  - the connected address must already have 7702 runtime bytecode
+  - the selected maker must have a recognized Runtime
   - `LogicRegistry.isAppAllowed(Dex)` must be `true`
   - `wallet.isAppEnabled(Dex)` must be `true`
 - Trading model: Dex is an intent-based exchange. Makers sign intents off-chain, relays distribute them off-chain, and buyers settle them on-chain through their own 7702-activated wallet.
@@ -55,7 +55,7 @@ Rules:
 
 ### Maker
 
-1. Connect the wallet address that already runs 1Do 7702.
+1. Connect the wallet and select the intended maker account.
 2. Ensure Dex is enabled in wallet Settings.
 3. Sign the EIP-712 order locally.
 4. POST it to `/api/dex/orders`.
@@ -99,71 +99,27 @@ This split is intentional: hot-path reads for open intents should not need anti-
 
 ## Environment
 
-This app follows the same deployed-chain registry model as the current `1do-core` frontend:
+Use Hegotá Devnet-0 (705632405). Deployment addresses and code hashes come from `lib/hegota.json`. Update this snapshot with Core when the deployment changes. TestUSDC and TestUSDT use six decimals. No WETH contract is configured.
 
-- default deployed chains are Sepolia (`11155111`) and Base Sepolia (`84532`)
-- runtime default chain comes from `NEXT_PUBLIC_CHAIN_ID`, but RainbowKit/wagmi expose every chain in the deployed registry
-- chain RPC/explorer config comes from `NEXT_PUBLIC_SEPOLIA_RPC_URL`, `NEXT_PUBLIC_BASE_SEPOLIA_RPC_URL`, or `NEXT_PUBLIC_DEPLOYED_CHAINS_JSON`
-- wallet runtime config comes from `NEXT_PUBLIC_1DO_ACCOUNT_IMPLEMENTATION`, `NEXT_PUBLIC_REGISTRY_CONTRACT`
-- Dex logic config comes from `NEXT_PUBLIC_DEX_LOGIC`
-- server sync uses the same deployed-chain registry and can also reuse `SEPOLIA_RPC_URL` / `BASE_SEPOLIA_RPC_URL`
-- order books, signed orders, trade history, and receipt sync are isolated by the connected wallet chain ID
+Copy the settings from `.env.example` to the ignored `.env.local`. Supply the same server-only `DATABASE_URL` and `DIRECT_URL` as Core. Keep database credentials out of public variables. Configure `NEXT_PUBLIC_HEGOTA_RPC_URL` if the default endpoint is unavailable. Leave `NEXT_PUBLIC_OFFCHAIN_API` empty for same-origin requests.
 
-Deterministic deployment defaults baked into `runtimeConfig.ts` are:
-
-- `AccountImplementation`: `0x90B7a4042238509789279546f4bB9886933Ae5a7`
-- `LogicRegistry`: `0xC0916B7B043650665Cc7329D29e0d73Bf1758816`
-- `Dex`: `0x3C7618FdAb069e8888E5587cA2766497B866afD5`
-- `TestUSDC`: `0x78e8421FB1cB038bc63BC7450504eBe75d7d4725`
-- `TestUSDT`: `0x15F758653dBD7E64e20ad0AddBb4d43d773d369E`
-- `TestWETH`: `0x7b79995e5f793A07Bc00c21412e50Ecae098E7f9`
-
-Frontend/runtime:
-
-- `NEXT_PUBLIC_SEPOLIA_RPC_URL`
-- `NEXT_PUBLIC_BASE_SEPOLIA_RPC_URL`
-- `NEXT_PUBLIC_CHAIN_ID`
-- `NEXT_PUBLIC_DEPLOYED_CHAINS_JSON`
-- `NEXT_PUBLIC_1DO_ACCOUNT_IMPLEMENTATION`
-- `NEXT_PUBLIC_REGISTRY_CONTRACT`
-- `NEXT_PUBLIC_DEX_LOGIC`
-- `NEXT_PUBLIC_USDC_CONTRACT`
-- `NEXT_PUBLIC_USDT_CONTRACT`
-- `NEXT_PUBLIC_WETH_CONTRACT`
-
-Server/database:
-
-- `DATABASE_URL`
-- `DIRECT_URL`
-- `SEPOLIA_RPC_URL`
-- `BASE_SEPOLIA_RPC_URL`
-- `NEXT_PUBLIC_ALCHEMY_KEY` or `ALCHEMY_KEY`
-- `ALCHEMY_RPC_URL` / `NEXT_PUBLIC_ALCHEMY_RPC_URL`
-- `ALCHEMY_WEBHOOK_SIGNING_KEY` or `ALCHEMY_WEBHOOK_SIGNING_KEYS`
-- `ALCHEMY_LOGS_MAX_BLOCKS`
-- `DEX_SYNC_FROM_BLOCK`
-- `DEX_SYNC_LOOKBACK`
-
-`dex.1do.io` and the Core DEX use the same database connection and the same
-`OneDoDexOrder`, `OneDoDexTrade`, and `OneDoDexCancellation` tables. The
-Alchemy signing keys may differ because each Webhook endpoint has its own key.
+Set `ONEDO_API_ORIGIN` in the wallet agent to the Core site. After confirmation, the agent publishes a signed order to Core. Both servers read the same `OneDoDexOrder` table. The trade page refreshes visible orders every ten seconds and on focus. Check the maker, chain, pair, expiry and order hash when comparing clients. Publication does not imply a fill.
 
 ## Commands
 
 ```bash
-npm install
+npm ci --legacy-peer-deps
 npm run dev
 npm run build
 npm run start
 npm run test
 npm run typecheck
-npx prisma migrate deploy
 npx prisma generate
 ```
 
 Deployment note:
 
-- When Prisma schema changes, the target database must run `npx prisma migrate deploy` before serving the new app build.
+- Apply shared database migrations through Core only.
 - This repo now runs `prisma generate` on `postinstall` and before `npm run build` so deployed builds do not keep a stale Prisma Client.
 
 ## Maintenance Scripts
@@ -176,8 +132,8 @@ Deployment note:
 ## User-Facing Notes
 
 - This app supports `ERC20/ERC20`, `ETH/ERC20`, and `ERC20/ETH` intent trading.
-- Best first sanity path on Sepolia or Base Sepolia is `ETH/USDC`.
-- If the UI says runtime is not active, the connected address has not activated 1Do 7702 yet.
+- Best first sanity path on Hegotá Devnet-0 is `ETH/USDC`.
+- If the UI says runtime is not active, check the selected account and deployment.
 - Runtime/access checks are now provider-first: the app reads `eth_getCode` / `eth_call` from the connected wallet provider first, then falls back to the configured RPC.
 - If the UI says enable Dex, fix that in 1Do App / Settings first.
 - Do not describe Dex as a pool-based swap. The right mental model is: sign intent off-chain, settle on-chain when matched.

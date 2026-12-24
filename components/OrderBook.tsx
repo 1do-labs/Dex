@@ -23,6 +23,8 @@ const OrderStrip: React.FC<OrderStripProps> = ({ order, isBid, isSelected, onCli
   const buyAmount = isBid ? order.total : order.amount;
   return (
     <div 
+      data-order-id={order.id}
+      title={`Maker ${order.maker} · ${order.id}`}
       onClick={onClick}
       className={`
         relative w-full group cursor-pointer transition-all duration-150 mb-[2px]

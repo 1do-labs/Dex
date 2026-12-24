@@ -1,14 +1,16 @@
 import {
   decodeFunctionResult,
+  keccak256,
   encodeFunctionData,
   getAddress,
   type Address,
   type Hex,
   type PublicClient,
 } from 'viem';
+import deployment from './lib/hegota.json';
 import { RUNTIME_CONFIG } from './runtimeConfig';
 
-export type WalletMode = 'onedo_7702' | 'other_7702' | 'eoa';
+export type WalletMode = 'onedo_pq' | 'onedo_7702' | 'other_7702' | 'eoa';
 export type WalletModeDetails = {
   mode: WalletMode;
   delegateAddress: `0x${string}` | null;
@@ -231,6 +233,10 @@ export const ensureRuntimeWallet = async (params: {
     provider: params.provider,
     publicClient: params.publicClient,
   });
+  const expected = (deployment.runtimeHashes as Record<string, string>)[params.wallet.toLowerCase()];
+  if (expected && code && keccak256(code) === expected) {
+    return { ok: true, walletMode: 'onedo_pq', delegateAddress: null };
+  }
   const walletMode = getWalletModeDetails(code, RUNTIME_CONFIG.CONTRACTS.accountImplementation);
   if (walletMode.mode !== 'onedo_7702') {
     return {

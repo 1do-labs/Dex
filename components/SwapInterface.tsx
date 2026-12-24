@@ -1,3 +1,4 @@
+import { pqAccounts } from '../runtimeConfig';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAccount, usePublicClient } from 'wagmi';
 import { Address, erc20Abi, formatUnits, getAddress, parseUnits } from 'viem';
@@ -79,7 +80,9 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
   const [reverseExpiryTimestamp, setReverseExpiryTimestamp] = useState<number | null>(null);
   const [reverseExpiryDeadlineInput, setReverseExpiryDeadlineInput] = useState<string>('');
   const [reverseExpiryError, setReverseExpiryError] = useState<string | null>(null);
-  const { address: account, chainId, connector } = useAccount();
+  const { address: connected, chainId, connector } = useAccount();
+  const [selected, setSelected] = useState('');
+  const account = connected && (pqAccounts.find((a) => a === selected) ?? connected);
   const publicClient = usePublicClient();
   const activeChainId = chainId ?? publicClient?.chain?.id ?? RUNTIME_CONFIG.CHAIN_ID;
   const payBalanceQuery = useWalletBalance({
@@ -303,6 +306,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
     setAccessHint(null);
     try {
       if (!account) throw new Error('Connect wallet first');
+      if (chainId !== RUNTIME_CONFIG.CHAIN_ID) throw new Error('Switch to ' + RUNTIME_CONFIG.CHAIN_NAME);
       if (!payToken.address || !receiveToken.address) throw new Error('Select tokens');
 
       const trimmedAmountIn = amountInStr?.trim() || '';
@@ -353,7 +357,7 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
       }
       const nonce = BigInt(Date.now());
 
-      const ownerProvider = (window as any).ethereum;
+      const ownerProvider = (await connector?.getProvider()) as Eip1193Provider;
       if (!ownerProvider) throw new Error('No wallet found');
 
       const { signature } = await signOffchainOrder({
@@ -464,6 +468,15 @@ const TradeInterface: React.FC<TradeInterfaceProps> = ({
 
   return (
     <div className="flex flex-col gap-4 relative h-full">
+      {connected && <label className="block text-xs font-bold text-indigo-200">
+        Order maker
+        <select aria-label="Order maker" className="mt-1 w-full rounded-lg border border-indigo-700 bg-indigo-950 p-2 font-mono"
+          value={selected} onChange={(e) => setSelected(e.target.value)}>
+          <option value="">Connected · {connected.slice(0, 8)}…{connected.slice(-4)}</option>
+          {pqAccounts.map((a) => <option value={a} key={a}>leanSPHINCS · {a.slice(0, 8)}…{a.slice(-4)}</option>)}
+        </select>
+        {selected && <span className="break-all font-mono">{selected}</span>}
+      </label>}
       <div className="flex justify-end items-center text-[10px] text-indigo-300 font-black uppercase tracking-widest">
         <button
           type="button"

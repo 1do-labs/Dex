@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
-import { getAddress, isAddress, recoverTypedDataAddress } from 'viem';
+import { getAddress, isAddress, parseAbi } from 'viem';
+import { ensureDexRuntimeAccess } from '@/runtime';
+import { getChainClient } from '@/server/chain';
+import { isDeployedChainId } from '@/deployedChains';
 import { prisma } from '@/server/prisma';
 import { getPrismaSchemaMismatchMessage } from '@/server/prisma-error';
 import { RUNTIME_CONFIG } from '@/runtimeConfig';
@@ -51,7 +54,7 @@ const parseBig = (value: string | number | bigint, label: string): bigint => {
 
 const parseChainId = (value: string | number | null | undefined, fallback: number) => {
   const parsed = typeof value === 'number' ? value : Number(value ?? fallback);
-  return Number.isInteger(parsed) ? parsed : null;
+  return isDeployedChainId(parsed) ? parsed : null;
 };
 
 const parseOptionalAddress = (value: string | null) => {
@@ -66,7 +69,7 @@ const getRequiredLogic = (bodyLogic?: unknown) => {
     isAddress(RUNTIME_CONFIG.CONTRACTS.dex)
       ? normalizeAddress(RUNTIME_CONFIG.CONTRACTS.dex)
       : null;
-  return logicFromBody || logicFromConfig;
+  return bodyLogic != null && logicFromBody !== logicFromConfig ? null : logicFromConfig;
 };
 
 async function fetchOpenOrders(
@@ -215,14 +218,17 @@ export async function POST(req: NextRequest) {
     }
     const signature = normalizeHex(signatureInput);
 
-    const recovered = await recoverTypedDataAddress({
-      domain: typedData.domain,
-      types: typedData.viemTypes as any,
-      primaryType: typedData.primaryType as any,
-      message: typedData.message as any,
-      signature,
-    }).catch(() => null);
-    if (!recovered) {
+    const client = getChainClient(chainId);
+    const wallet = getAddress(maker);
+    if (!/^0x(?:[0-9a-f]{2}){1,32768}$/i.test(signature) || await client.getChainId() !== chainId ||
+        !(await ensureDexRuntimeAccess({ wallet, publicClient: client })).ok ||
+        await client.readContract({
+          authorizationList: undefined,
+          address: wallet,
+          abi: parseAbi(['function isValidSignature(bytes32 digest,bytes signature) view returns (bytes4)']),
+          functionName: 'isValidSignature',
+          args: [orderHash, signature],
+        }).catch(() => null) !== '0x1626ba7e') {
       return NextResponse.json(
         { error: 'Signature verification failed' },
         { status: 400, headers: corsHeaders },
@@ -244,7 +250,7 @@ export async function POST(req: NextRequest) {
       meta: {
         ...(body.meta && typeof body.meta === 'object' ? body.meta : {}),
         kind: typedData.kind,
-        recoveredSigner: recovered,
+        authorization: { method: 'erc1271', wallet },
         settlementHash,
       },
     });
@@ -256,14 +262,14 @@ export async function POST(req: NextRequest) {
         orderHash,
         eip712Hash: orderHash,
         settlementHash,
-        recoveredSigner: recovered,
+        authorization: { method: 'erc1271', wallet },
       },
       { headers: corsHeaders },
     );
   } catch (error: any) {
-    console.error('[api/orders] POST error', error);
-    const message = getPrismaSchemaMismatchMessage(error) || error?.message || 'Server error';
-    const status = message === 'Order already closed' ? 409 : 500;
+    const message = error?.message === 'Order already closed' ? 'Order already closed' :
+      error?.code === 'P2002' ? 'Conflicting nonce' : 'Could not store order';
+    const status = error?.code === 'P2002' ? 409 : message === 'Order already closed' ? 409 : 500;
     return NextResponse.json({ error: message }, { status, headers: corsHeaders });
   }
 }
